@@ -1,0 +1,15 @@
+# Virtual environment & Python cache
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Large raw/processed datasets & local SQLite DB (regenerated via src/clean_and_load_db.py)
+data/raw/*.csv
+data/processed/*.csv
+data/processed/*.db
+
+# Jupyter & IDE
+.ipynb_checkpoints/
+.vscode/
+.DS_Store
