@@ -149,8 +149,16 @@ def test_hit_predictor_and_per_song_explainability():
     assert "genre (pop)" in set(exp_df["feature"])
 
 
-def test_streamlit_app_smoke():
+def test_streamlit_app_smoke_and_interactions():
     at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=60)
     at.run()
     assert len(at.exception) == 0, f"App raised exceptions: {[str(e.value) for e in at.exception]}"
     assert len(at.tabs) == 4
+
+    # Test regex-special characters in Tab 2 search box (must not crash!)
+    at.text_input[0].input("(feat.").run()
+    assert len(at.exception) == 0, f"Regex search crashed app: {[str(e.value) for e in at.exception]}"
+
+    # Test toggling Decision Threshold Mode in Tab 4
+    at.radio[0].set_value("High-Recall Discovery Mode (threshold = 0.50)").run()
+    assert len(at.exception) == 0, f"Threshold toggle crashed app: {[str(e.value) for e in at.exception]}"
