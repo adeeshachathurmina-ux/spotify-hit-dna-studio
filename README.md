@@ -28,9 +28,18 @@
 
 ---
 
-## 🌐 Live App
+## 🌐 Live App & Screenshots
 
 👉 **[https://spotify-hit-dna-studio.streamlit.app/](https://spotify-hit-dna-studio.streamlit.app/)**
+
+### Dashboard Overview & Hero KPIs
+![Spotify Hit-Song DNA Studio Overview](docs/screenshots/hero_overview.png)
+
+### 🎧 Mood Playlist Studio (Cosine Similarity + Clickable Spotify Links)
+![Mood Playlist Studio](docs/screenshots/mood_playlist.png)
+
+### 🚀 Hit-Song Predictor (Logistic Regression ML + Comparison Radar)
+![Hit-Song Predictor](docs/screenshots/hit_predictor.png)
 
 ---
 
@@ -61,6 +70,7 @@ This project analyzes **114,000 Spotify tracks** (cleaned down to **81,198 uniqu
 spotify-hit-dna-studio/
 ├── .github/workflows/ci.yml      # GitHub Actions CI (Syntax Check + Pytest)
 ├── .streamlit/config.toml        # Spotify Dark Theme
+├── docs/screenshots/             # Live app preview screenshots
 ├── data/processed/
 │   └── spotify_clean.csv.gz      # Cleaned dataset (81,198 unique tracks)
 ├── models/
