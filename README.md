@@ -2,11 +2,14 @@
 
 # 🎧 Spotify "Hit-Song DNA" & Mood Playlist Studio
 
-### End-to-End Music Intelligence, Statistical Analytics & Machine Learning Platform
+### End-to-End Music Intelligence, Statistical Analytics & Explainable ML Platform
 
 <p>
   <a href="https://spotify-hit-dna-studio.streamlit.app/">
     <img src="https://img.shields.io/badge/🚀_LIVE_WEB_APP-Launch_Studio-1DB954?style=for-the-badge&logo=streamlit&logoColor=white" alt="Launch Live App" />
+  </a>
+  <a href="https://github.com/adeeshachathurmina-ux/spotify-hit-dna-studio/actions/workflows/ci.yml">
+    <img src="https://github.com/adeeshachathurmina-ux/spotify-hit-dna-studio/actions/workflows/ci.yml/badge.svg" alt="CI Quality Gate" />
   </a>
   <a href="https://github.com/adeeshachathurmina-ux/spotify-hit-dna-studio">
     <img src="https://img.shields.io/badge/GitHub-Source_Code-161B22?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Repo" />
@@ -15,12 +18,12 @@
 
 <p>
   <img src="https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python" />
-  <img src="https://img.shields.io/badge/SQLite-SQL_Analytics-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite" />
-  <img src="https://img.shields.io/badge/Scikit--Learn-ML_Pipeline-F7931E?style=flat-square&logo=scikitlearn&logoColor=white" alt="Scikit-Learn" />
+  <img src="https://img.shields.io/badge/SQLite-Parameterized_SQL-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite" />
+  <img src="https://img.shields.io/badge/Scikit--Learn-5--Fold_CV_Pipeline-F7931E?style=flat-square&logo=scikitlearn&logoColor=white" alt="Scikit-Learn" />
   <img src="https://img.shields.io/badge/SciPy-Hypothesis_Testing-8CAAE6?style=flat-square&logo=scipy&logoColor=white" alt="SciPy" />
   <img src="https://img.shields.io/badge/Plotly-Interactive_Charts-3F4F75?style=flat-square&logo=plotly&logoColor=white" alt="Plotly" />
   <img src="https://img.shields.io/badge/Tracks_Analyzed-81,198-1DB954?style=flat-square" alt="Tracks Analyzed" />
-  <img src="https://img.shields.io/badge/Best_ROC--AUC-0.9078-1DB954?style=flat-square" alt="ROC-AUC 0.9078" />
+  <img src="https://img.shields.io/badge/5--Fold_CV_ROC--AUC-0.9119-1DB954?style=flat-square" alt="5-Fold CV ROC-AUC" />
 </p>
 
 <p>
@@ -28,7 +31,8 @@
   <a href="#-why-this-project-stands-out">Why It Stands Out</a> •
   <a href="#%EF%B8%8F-system-architecture">Architecture</a> •
   <a href="#-key-data-science-findings">Findings & Stats</a> •
-  <a href="#%EF%B8%8F-ml-model-benchmark">ML Benchmark</a> •
+  <a href="#%EF%B8%8F-ml-model-benchmark--explainability">ML & Explainability</a> •
+  <a href="#-known-limitations">Limitations</a> •
   <a href="#-run-locally">Quick Start</a>
 </p>
 
@@ -42,23 +46,23 @@
 >
 > ### 👉 [**https://spotify-hit-dna-studio.streamlit.app/**](https://spotify-hit-dna-studio.streamlit.app/)
 
-*Craft custom mood playlists with live **Spotify playback links**, inspect any song's **Audio DNA Radar Chart**, explore **SQL & Hypothesis Testing insights**, and design your own track to predict its **Hit-Song Potential** in real time.*
+*Craft custom mood playlists with live **Spotify playback links**, search across all **81,198 tracks** to inspect any song's **Audio DNA Radar**, explore **parameterized SQL & Hypothesis Testing insights**, and design your own track with **exact per-song ML explanations** in real time.*
 
 ---
 
 ## 🏆 Why This Project Stands Out
 
-Most music data projects stop at a single Jupyter Notebook running `.fit()` on a static CSV. This repository was engineered as a **modular, production-style Data Science system** covering the full lifecycle from messy raw data to live cloud deployment:
+Most music data projects stop at a single Jupyter Notebook running `.fit()` on a static CSV. This repository was engineered as a **modular, CI-tested, production-style Data Science system**:
 
-| Dimension | Typical Notebook Project | Spotify Hit-Song DNA Studio (This Repo) |
+| Dimension | Typical Notebook Project | Spotify Hit-Song DNA Studio (v2.0) |
 | :--- | :--- | :--- |
 | **Data Quality** | Assumes Kaggle CSV is clean | Audited 114,000 rows; removed **32,802** multi-genre duplicates, zero-BPM tracks & nulls → **81,198** clean unique tracks |
-| **Data Layer** | Reads flat CSV in memory | Indexed **SQLite relational database** queried via `GROUP BY / HAVING`, `CASE WHEN`, **CTEs (`WITH`)**, and **`RANK() OVER`** |
-| **Statistical Rigor** | Visual charts only | Formal **Mann-Whitney U** & **Chi-Square** hypothesis testing (`α = 0.05`) proving every key claim mathematically |
-| **Unsupervised ML** | Skipped or unlabeled clusters | `StandardScaler` + **K-Means (`K=6`)** with centroid-audited human-readable **Music Vibe** labels |
-| **Imbalanced ML** | Reports misleading `Accuracy` | Stratified 80/20 split on **3.71% Hit class**, leak-free `Pipeline + ColumnTransformer`, evaluated on **ROC-AUC, PR-AUC & Recall** |
-| **Model Selection** | Blindly picks a complex model | Benchmarked **Logistic Regression vs Random Forest** — proved linear model wins (`0.9078` vs `0.8524` ROC-AUC) at `< 5 KB` |
-| **Delivery & UX** | Static `.ipynb` file | **4-Tab Dark-Mode Streamlit Web App** deployed live on Streamlit Cloud with Plotly Radar Charts, CSV export & Spotify links |
+| **Data Layer** | Reads flat CSV in memory | Indexed **SQLite DB** with **100% parameterized SQL (`?`)**, `HAVING`, `CASE WHEN`, **CTEs (`WITH`)**, & **`RANK() OVER`** |
+| **Statistical Rigor** | Visual intuition only | Formal **Mann-Whitney U** & **Chi-Square** hypothesis tests (`α = 0.05`) proving every key insight mathematically |
+| **Clustering Validation** | Picks arbitrary `K` | Evaluated **K=3..10** (Elbow Inertia & Silhouette) proving **`K=6` hits the global Silhouette peak (`0.2084`)** |
+| **Imbalanced ML & CV** | Single split + misleading Accuracy | **5-Fold Stratified CV (`0.9119 ± 0.0083` ROC-AUC)** + leak-free **Decision Threshold Tuning (`t=0.85` → +52% F1)** |
+| **Explainability** | Black-box prediction only | Exact **per-song linear log-odds explanations** (green `+` vs red `-` drivers) matching the deployed winning model |
+| **Engineering & CI** | No tests, messy scripts | Automated **`pytest` + Streamlit `AppTest`** suite running via **GitHub Actions CI** on every commit |
 
 ---
 
@@ -70,30 +74,31 @@ flowchart LR
     B --> C["Clean Dataset<br/>81,198 Unique Tracks"]
     C --> D[("SQLite DB (Indexed)<br/>spotify.db")]
     C --> E["Cloud Artifact<br/>spotify_clean.csv.gz"]
-    D --> F["SQL Analytics Engine<br/>src/sql_queries.py"]
-    C --> G["SciPy Hypothesis Tests<br/>& K-Means (6 Vibes)"]
+    D --> F["Parameterized SQL Engine<br/>src/sql_queries.py"]
+    C --> G["SciPy Hypothesis Tests<br/>& K-Means (K=3..10 -> 6)"]
     C --> H["Cosine Similarity Engine<br/>src/recommender.py"]
-    C --> I["Balanced ML Pipeline<br/>src/train_model.py"]
+    C --> I["5-Fold CV & Tuned ML<br/>src/train_model.py"]
     G --> J["vibe_clustering.joblib"]
-    I --> K["hit_predictor.joblib<br/>(ROC-AUC 0.9078)"]
+    I --> K["hit_predictor.joblib<br/>(8.9 KB, Per-Song Exp.)"]
     F --> L["4-Tab Dark-Mode Web App<br/>app.py (Streamlit + Plotly)"]
     G --> L
     H --> L
     J --> L
     K --> L
-    L --> M["Live Cloud Deployment<br/>spotify-hit-dna-studio.streamlit.app"]
+    L --> M["GitHub Actions CI<br/>pytest + AppTest"]
+    L --> N["Live Cloud Deployment<br/>spotify-hit-dna-studio.streamlit.app"]
 ```
 
 ---
 
 ## ✨ Interactive Studio Features (4 Tabs)
 
-| Tab | Module / Engine | What Users Can Do |
+| Tab | Engine / Methods | What Users Can Do |
 | :--- | :--- | :--- |
 | **1. 🎧 Mood Playlist Studio** | `MinMaxScaler` + `Cosine Similarity` | Choose from 5 mood presets (*Deep Study, Gym Workout, Party, Late Night Chill, Rainy Day*) or tune 7 Audio DNA sliders + Genre/Popularity filters → instant **Top-N Playlist**, **Target vs Playlist Plotly Radar Chart**, clickable **`▶ Listen` Spotify links**, and **CSV Export**. |
-| **2. 🔍 Song DNA Matcher** | Vector Nearest Neighbors + `K-Means` | Search across the **Top 10,000** most popular Spotify tracks → inspect its **Audio DNA Radar**, assigned **K-Means Music Vibe badge**, and **Top-N musically closest tracks** (cross-genre or same-genre). |
-| **3. 📊 Hit-Song DNA, SQL & Stats Lab** | `SQLite` + `SciPy` | Explore live SQL-powered charts (Hit vs Non-Hit DNA, 3–4 min Length Sweet Spot, Top Genres, Top Hit Artists via CTE + `RANK()`), 6 K-Means Vibe hit rates, the **Formal Hypothesis Testing table**, and an interactive **SQL Code Viewer**. |
-| **4. 🚀 Hit-Song ML Predictor** | `Scikit-Learn Pipeline` | Design a custom track (Genre, Explicit, Duration, Loudness, Tempo & 7 Audio DNA sliders) → real-time **Hit-Potential Gauge (0–100%)**, **Predicted Vibe Cluster**, **Feature Importance chart**, and **Model Benchmark table**. |
+| **2. 🔍 Song DNA Matcher (81k Search)** | Full-Catalog Search + `K-Means` | Search **any song or artist across all 81,198 tracks** → inspect its **Audio DNA Radar**, assigned **K-Means Music Vibe badge**, and **Top-N musically closest tracks** (cross-genre or same-genre). |
+| **3. 📊 Hit-Song DNA, SQL & Stats Lab** | Parameterized `SQLite` + `SciPy` | Explore live SQL charts (Hit vs Non-Hit DNA, 3–4 min Length Sweet Spot, Top Genres, Top Hit Artists via CTE + `RANK()`), **K=3..10 Elbow & Silhouette validation**, the **Hypothesis Testing table**, and an interactive **SQL Code Viewer**. |
+| **4. 🚀 Explainable Hit-Song ML Predictor** | 5-Fold CV `Pipeline` + Linear Contributions | Design a custom track → switch between **F1-Optimized (`t=0.85`)** & **High-Recall (`t=0.50`)** modes, view live **Hit-Potential Gauge**, inspect **exact Per-Song `+`/`-` Drivers**, global directional coefficients, and the **Precision-Recall Threshold Curve**. |
 
 ---
 
@@ -105,13 +110,13 @@ Real-world data inspection (`src/clean_and_load_db.py`) uncovered major noise hi
 * **8,384 duplicate `(track_name, artists)` re-releases** — identical tracks appearing under compilation albums.
 * **157 invalid zero-BPM tracks (`tempo <= 0`)** & **1 zero-duration track (`duration_ms <= 0`)** — silence/non-musical anomalies removed.
 * **Missing metadata rows** (`artists`, `album_name`, `track_name`) cleanly dropped.
-* **Engineered Features:** `duration_min` (human-readable minutes), `is_hit` (`1` if `popularity >= 70`, capturing **3,015 Hit Songs = 3.71%**), and direct `spotify_url` playback links.
+* **Engineered Features:** `duration_min` (minutes), `is_hit` (`1` if `popularity >= 70`, capturing **3,015 Hit Songs = 3.71%**), and direct `spotify_url` playback links.
 
 ---
 
 ## 📊 Key Data Science Findings (SQL + Statistical Validation)
 
-Every visual insight discovered via SQL was formally validated with non-parametric and categorical hypothesis tests (`α = 0.05`):
+Every visual insight discovered via parameterized SQL was formally validated with non-parametric and categorical hypothesis tests (`α = 0.05`):
 
 | Hypothesis Tested | Method | Group A Mean | Group B Mean | `p-value` | Statistically Proven Conclusion |
 | :--- | :--- | :---: | :---: | :---: | :--- |
@@ -122,7 +127,9 @@ Every visual insight discovered via SQL was formally validated with non-parametr
 | **Hit vs Non-Hit Danceability** | Mann-Whitney U | `0.621` | `0.558` | `9.23e-79` | Hit songs are significantly more danceable |
 | **Hit vs Non-Hit Valence (Happiness)** | Mann-Whitney U | `0.510` | `0.462` | `4.76e-26` | Hit tracks lean significantly more upbeat |
 
-### 🎵 6 Natural Music Vibes Discovered via K-Means (`StandardScaler` + `K=6`)
+### 🎵 Empirical K-Means Validation (`K=3..10`) → 6 Optimal Music Vibes
+
+Testing `K=3` through `K=10` confirmed that **`K=6` achieves the highest Silhouette Score (`0.2084`)** right at the Elbow inflection point:
 
 | Discovered Music Vibe | Tracks | Hit Rate % | Audio DNA Signature |
 | :--- | :---: | :---: | :--- |
@@ -134,7 +141,7 @@ Every visual insight discovered via SQL was formally validated with non-parametr
 | 🎤 **Spoken Word / Comedy & Rap** | `1,541` | `1.43%` | Peak Speechiness (`0.72`), Tempo (`105.6 BPM`) |
 
 <details>
-<summary><b>🔎 Click to inspect sample SQL Query (CTE + Window Function) used in <code>src/sql_queries.py</code></b></summary>
+<summary><b>🔎 Click to inspect parameterized SQL Query (CTE + Window Function) in <code>src/sql_queries.py</code></b></summary>
 
 ```sql
 WITH artist_stats AS (
@@ -156,7 +163,7 @@ SELECT
     avg_popularity,
     max_popularity
 FROM artist_stats
-LIMIT 10;
+LIMIT ?;
 ```
 
 *Top Ranked Artists Returned:* **#1 BTS** (50 hits), **#2 Billie Eilish** (26/28 tracks), **#3 Bad Bunny** (22/22 — 100% hit rate, max popularity 97).
@@ -165,34 +172,51 @@ LIMIT 10;
 
 ---
 
-## ⚖️ ML Model Benchmark & Feature Importance
+## ⚖️ ML Model Benchmark & Explainability
 
-Because only **3.71%** of tracks are Hit Songs (`popularity >= 70`), optimizing raw accuracy is misleading (a dummy "never-hit" model gets 96.3% accuracy with 0% recall). Both models were trained with **`class_weight="balanced"`** inside leak-free **`Pipeline + ColumnTransformer`** architectures on an **80/20 stratified split** (`64,958` train / `16,240` test):
+Because only **3.71%** of tracks are Hit Songs (`popularity >= 70`), optimizing raw accuracy is misleading. Both models were validated using **5-Fold Stratified Cross-Validation** on the `64,958`-track training set inside leak-free **`Pipeline + ColumnTransformer`** workflows, followed by **leak-free Decision Threshold Optimization** on a separate validation split before testing on the held-out `16,240`-track test set:
 
-| Model | ROC-AUC | PR-AUC | Recall (Hits Caught) | Precision | F1-Score | Artifact Size |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 🏆 **Logistic Regression (Balanced)** | **`0.9078`** | **`0.2933`** | **`85.90%`** | **`0.1386`** | **`0.2387`** | **`< 5 KB`** |
-| Random Forest (Balanced, `max_depth=16`) | `0.8524` | `0.2600` | `75.12%` | `0.1185` | `0.2047` | `~4 MB` |
+### 1. 5-Fold Stratified Cross-Validation (Training Set)
 
-> **Why Logistic Regression Beat Random Forest:**
-> One-hot encoding `114` music genres creates a wide sparse feature matrix (`125` columns). Regularized linear models learn clean, global additive weights across high-dimensional sparse genre indicators without overfitting, achieving **+5.5% higher ROC-AUC**, **+10.8% higher Recall**, and near-instant inference in production.
+| Model | CV ROC-AUC (Mean ± Std) | CV PR-AUC (Mean ± Std) |
+| :--- | :---: | :---: |
+| 🏆 **Logistic Regression (Balanced)** | **`0.9119 ± 0.0083`** | **`0.2970 ± 0.0245`** |
+| Random Forest (Balanced) | `0.8541 ± 0.0151` | `0.2852 ± 0.0451` |
 
-### Relative Feature Importance (Top Drivers of Hit Potential)
+### 2. Held-Out Test Set Benchmark & Threshold Tuning (`16,240` Tracks)
+
+| Model & Decision Threshold | ROC-AUC | PR-AUC | Precision | Recall | F1-Score |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Logistic Regression (High-Recall, `t = 0.50`)** | `0.9078` | `0.2933` | `13.86%` | **`85.90%`** | `0.2387` |
+| 🏆 **Logistic Regression (F1-Tuned, `t = 0.85`)** | **`0.9078`** | **`0.2933`** | **`28.50%`** | `49.92%` | **`0.3629`** |
+| Random Forest (Balanced, `t = 0.50`) | `0.8524` | `0.2600` | `11.85%` | `75.12%` | `0.2047` |
+
+> **Engineering Takeaways:**
+> * **Why Logistic Regression Beat Random Forest:** One-hot encoding `114` music genres produces a wide sparse feature space (`125` columns). Regularized linear models learn global weights cleanly across sparse genre indicators without overfitting (**+5.8% CV ROC-AUC**), while staying ultra-compact (**8.9 KB**).
+> * **Threshold Tuning Impact:** Raising the decision threshold from `0.50` to `0.85` (tuned without touching the test set) **more than doubled Precision (`13.86% → 28.50%`)** and boosted **F1-Score by +52% (`0.2387 → 0.3629`)**.
+
+### 3. True Deployed Model Audio Drivers (Standardized Log-Odds Weights)
 
 ```text
-track_genre        ██████████████████████████████  42.94%
-instrumentalness   ██████████                      14.37%
-energy             █████                            6.73%
-acousticness       ████                             6.43%
-loudness           ████                             6.31%
-duration_min       ███                              4.76%
-liveness           ███                              4.59%
-danceability       ███                              3.73%
-valence            ██                               3.03%
-explicit           ██                               2.78%
-speechiness        ██                               2.28%
-tempo              █                                2.06%
+loudness           [+]  ███████████       +0.220  (Louder mastering boosts Hit odds)
+explicit           [+]  █████████         +0.171  (Explicit tracks boost Hit odds)
+danceability       [+]  ███████           +0.148  (Higher danceability helps Hits)
+valence            [+]  █                 +0.019  (Slightly more upbeat)
+--------------------------------------------------------------------------------
+instrumentalness   [-]  ██████████████████ -0.375  (Vocal tracks strongly beat instrumental)
+acousticness       [-]  █████████████      -0.267  (Overly acoustic tracks lower Hit odds)
+energy             [-]  ██████████         -0.197  (Once genre/loudness controlled)
+liveness           [-]  ██████████         -0.196  (Studio recordings beat live tracks)
+speechiness        [-]  █████              -0.110  (Spoken-word lowers chart Hit odds)
 ```
+
+---
+
+## ⚠️ Known Limitations
+
+Honest recognition of real-world data boundaries:
+1. **Unobserved External Factors:** Audio DNA and Genre alone cannot observe **artist celebrity/fanbase size**, **TikTok/social virality**, or **record label marketing spend** — which explains why ROC-AUC is strong (`0.91`) while PR-AUC plateaus around `0.29` on this 3.71% imbalanced target.
+2. **Temporal Popularity Snapshot:** Spotify's `popularity` metric is dynamic and decays over time; the dataset captures a single historical snapshot rather than longitudinal chart trajectories.
 
 ---
 
@@ -200,30 +224,37 @@ tempo              █                                2.06%
 
 ```text
 spotify-hit-dna-studio/
+├── .github/workflows/
+│   └── ci.yml                      # Automated GitHub Actions CI (pytest + Streamlit AppTest)
 ├── .streamlit/
 │   └── config.toml                 # Spotify Dark-Mode UI Theme (#1DB954 / #0E1117)
 ├── data/processed/
 │   └── spotify_clean.csv.gz        # Compact cleaned dataset (7.34 MB, cloud-ready)
 ├── models/
-│   ├── hit_predictor.joblib        # Serialized Best ML Pipeline (ROC-AUC 0.9078)
-│   └── vibe_clustering.joblib      # Fitted StandardScaler + K-Means (K=6)
+│   ├── hit_predictor.joblib        # Serialized 5-Fold CV Pipeline + PR Curve (8.9 KB)
+│   └── vibe_clustering.joblib      # Fitted StandardScaler + K-Means (K=6) + Elbow curve
+├── notebooks/
+│   └── 01_eda_and_modeling.ipynb   # Companion reproducible EDA & Benchmarking notebook
 ├── src/
 │   ├── __init__.py
-│   ├── clean_and_load_db.py        # Step 2: Cleaning, Feature Engineering & SQLite Loader
-│   ├── sql_queries.py              # Step 3: 6 Analytical SQL Queries (CTEs, Window Functions)
-│   ├── stats_and_clustering.py     # Step 4: Hypothesis Tests (SciPy) & K-Means Vibe Clustering
-│   ├── recommender.py              # Step 5A: Cosine Similarity Mood & Song DNA Recommender
-│   └── train_model.py              # Step 5B: Baseline vs Random Forest ML Benchmark Pipeline
-├── app.py                          # Step 6: 4-Tab Interactive Streamlit Web Application
-├── requirements.txt                # Pinned Python dependencies
+│   ├── clean_and_load_db.py        # Data Cleaning, Feature Engineering & SQLite Loader
+│   ├── sql_queries.py              # 6 Parameterized SQL Queries (CTEs, Window Functions)
+│   ├── stats_and_clustering.py     # SciPy Hypothesis Tests & K-Means K=3..10 Validation
+│   ├── recommender.py              # Cosine Similarity Mood & Song DNA Recommender
+│   └── train_model.py              # 5-Fold CV, Threshold Tuning & Per-Song Explainability
+├── tests/
+│   └── test_pipeline.py            # Automated pytest Suite (SQL, Stats, ML & AppTest)
+├── app.py                          # 4-Tab Interactive Streamlit Web Application
+├── requirements.txt                # Production runtime dependencies
+├── requirements-dev.txt            # Automated testing dependencies (pytest)
 └── README.md
 ```
 
 ---
 
-## 🚀 Run Locally
+## 🚀 Run Locally & Run Tests
 
-### Option 1: Launch the App Immediately *(uses included cleaned cloud artifact & models)*
+### 1. Launch the Web App Immediately
 ```bash
 git clone https://github.com/adeeshachathurmina-ux/spotify-hit-dna-studio.git
 cd spotify-hit-dna-studio
@@ -238,24 +269,21 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-### Option 2: Reproduce the Entire Data & ML Pipeline from Scratch
+### 2. Run the Automated Test Suite (`pytest` + Streamlit `AppTest`)
+```bash
+pip install -r requirements-dev.txt
+pytest -v
+```
+
+### 3. Reproduce the Full Data & ML Pipeline from Scratch
 Place the raw [Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset) at `data/raw/dataset.csv`, then run:
 ```bash
 python src/clean_and_load_db.py       # Clean 114k -> 81,198 tracks & build indexed spotify.db
-python src/sql_queries.py             # Run 6 analytical SQL queries
-python src/stats_and_clustering.py    # Run SciPy hypothesis tests & K-Means (K=6)
+python src/sql_queries.py             # Run 6 parameterized SQL queries
+python src/stats_and_clustering.py    # Run SciPy hypothesis tests & K-Means K=3..10 evaluation
 python src/recommender.py             # Smoke-test Cosine Similarity recommendations
-python src/train_model.py             # Train & benchmark ML classifiers -> models/hit_predictor.joblib
-streamlit run app.py                  # Launch interactive studio at http://localhost:8501
+python src/train_model.py             # Run 5-Fold CV, Threshold Tuning & save ML artifact
 ```
-
----
-
-## 🗺️ Future Roadmap (v2.0)
-
-- [ ] **SHAP Per-Track Explanations:** Waterfall charts showing *why* a specific user-designed song received its exact Hit Probability score.
-- [ ] **Spotify OAuth Integration:** One-click export of generated Mood Playlists directly into a user's personal Spotify account.
-- [ ] **CI/CD Quality Gate:** Automated `pytest` + Streamlit `AppTest` verification via GitHub Actions on every push.
 
 ---
 
@@ -275,5 +303,5 @@ streamlit run app.py                  # Launch interactive studio at http://loca
 
 ---
 <div align="center">
-  <sub>Built with Python, SQLite, SciPy, Scikit-Learn, Plotly & Streamlit • Dataset: Maharshi Pandya Spotify Tracks Dataset</sub>
+  <sub>Built with Python, SQLite, SciPy, Scikit-Learn, Plotly, Pytest & Streamlit • Dataset: Maharshi Pandya Spotify Tracks Dataset</sub>
 </div>

@@ -9,7 +9,8 @@ data/raw/*.csv
 data/processed/*.csv
 data/processed/*.db
 
-# Jupyter & IDE
+# Jupyter, Pytest & IDE
+.pytest_cache/
 .ipynb_checkpoints/
 .vscode/
 .DS_Store
