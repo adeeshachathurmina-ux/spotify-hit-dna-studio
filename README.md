@@ -49,10 +49,9 @@ This project analyzes **114,000 Spotify tracks** (cleaned down to **81,198 uniqu
 
 ### What You Can Do in the App
 1. **🎧 Mood Playlist Studio:** Pick a mood preset (*Deep Study, Gym Workout, Party, Late Night Chill, Rainy Day*) or adjust 7 Audio DNA sliders → generates a matching playlist using **Cosine Similarity**, displays a **Plotly Radar Chart**, includes direct **Spotify Listen links**, and exports to CSV.
-2. **🔍 Similar Song Finder:** Search any song or artist across all **81,198 tracks**, play it directly via the **Embedded Dark Spotify Player**, compare its Audio DNA, and discover the Top 10 most musically similar tracks.
-3. **📊 Data Insights (SQL & Stats):** Explore **SQLite SQL queries** (Top Genres, Top Hit Artists, Explicit vs Clean, Song Length Sweet Spot, Hit vs Regular Audio DNA) backed by dynamic **Chi-Square statistical tests**.
-4. **🚀 Hit-Song Predictor (ML):** Design a custom song and predict its **Hit-Song Potential** (`popularity >= 70`) using a balanced **Logistic Regression** model (`ROC-AUC: 0.908`, `Recall: 85.9%`) alongside a **Your Song vs Average Hit** Radar Chart.
-5. **🔴 Live Spotify Analyzer (Real-Time API):** Paste **any live Spotify Track link** (including brand-new releases not in the 81k dataset) → fetches real-time Audio DNA via the free **ReccoBeats REST API**, plays the song in the **Embedded Spotify Player**, predicts its Hit Potential, and finds similar songs!
+2. **🔍 Similar Song Finder:** Search any song or artist across all **81,198 tracks** to compare its Audio DNA and discover the Top 10 most musically similar tracks.
+3. **📊 Data Insights (SQL & Stats):** Explore **SQLite SQL queries** (Top Genres, Explicit vs Clean, Song Length Sweet Spot, Hit vs Regular Audio DNA) backed by **Chi-Square statistical tests**.
+4. **🚀 Hit-Song Predictor (ML):** Design a custom song and predict its **Hit-Song Potential** (`popularity >= 70`) using a balanced **Logistic Regression** model (`ROC-AUC: 0.908`, `Recall: 85.9%`).
 
 ---
 
@@ -78,13 +77,12 @@ spotify-hit-dna-studio/
 │   └── hit_predictor.joblib      # Trained Logistic Regression pipeline
 ├── src/
 │   ├── clean_data.py             # Step 1: Data cleaning & SQLite database creation
-│   ├── sql_analysis.py           # Step 2: 6 parameterized SQLite queries + Chi-Square tests
+│   ├── sql_analysis.py           # Step 2: 5 SQLite SQL queries + 2 Chi-Square tests
 │   ├── recommender.py            # Step 3: Cosine Similarity mood & song recommender
-│   ├── train_model.py            # Step 4: 80/20 Logistic Regression Hit Predictor
-│   └── live_spotify.py           # Step 5: Live Spotify Track lookup (ReccoBeats API + Embed)
+│   └── train_model.py            # Step 4: 80/20 Logistic Regression Hit Predictor
 ├── tests/
 │   └── test_app.py               # Automated pytest & Streamlit AppTest suite
-├── app.py                        # 5-Tab Interactive Streamlit Web Application
+├── app.py                        # Step 5: 4-Tab Streamlit Web Application
 ├── pytest.ini
 ├── requirements.txt
 └── README.md
@@ -105,7 +103,7 @@ spotify-hit-dna-studio/
 
 * **Class Imbalance Trade-Off:** Because only `3.71%` of tracks qualify as Hits, `class_weight='balanced'` prioritizes catching real Hits (**85.9% Recall**), which naturally results in lower Precision (**13.9%**) at the default `50%` cutoff.
 * **Audio Features Only:** Real-world chart hits also depend heavily on artist fame, marketing budgets, and social media virality, which are not captured in audio DNA alone.
-* **Hybrid Data Coverage:** The core database holds 81,198 historical tracks; Tab 5 extends coverage to newer Spotify releases in real time via the free **ReccoBeats API** (newly dropped tracks not yet indexed by ReccoBeats still play via Spotify Embed).
+* **Static Snapshot:** Uses a historical public Spotify dataset rather than live streaming counts from the Spotify Web API.
 
 ---
 
