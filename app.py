@@ -75,19 +75,23 @@ DB_PATH = PROJECT_ROOT / "data" / "processed" / "spotify.db"
 MODEL_PATH = PROJECT_ROOT / "models" / "hit_predictor.joblib"
 
 
+RECOMMENDER_PATH = PROJECT_ROOT / "src" / "recommender.py"
+CACHE_VERSION = "v3"
+
+
 def _mtime(path: Path) -> float:
     return path.stat().st_mtime if path.exists() else 0.0
 
 
 # ---------------------------------------------------------------------------
-# 2. Cached Data, SQLite DB & Model Loaders
+# 2. Cached Data, SQLite DB & Model Loaders (Versioned to Avoid Stale Cloud Cache)
 # ---------------------------------------------------------------------------
 @st.cache_resource(show_spinner="Loading Spotify dataset...")
-def load_data_and_db(csv_m: float, gz_m: float) -> tuple[pd.DataFrame, Path]:
-    _ = (csv_m, gz_m)
+def load_data_and_db(csv_m: float, gz_m: float, version: str = CACHE_VERSION) -> tuple[pd.DataFrame, Path]:
+    _ = (csv_m, gz_m, version)
     df = pd.read_csv(CLEAN_CSV) if CLEAN_CSV.exists() else pd.read_csv(CLEAN_GZ)
 
-    # Create SQLite DB automatically on Streamlit Cloud if it doesn't exist yet
+    # Create/refresh SQLite DB automatically on Streamlit Cloud
     if not DB_PATH.exists():
         DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(DB_PATH) as conn:
@@ -96,14 +100,14 @@ def load_data_and_db(csv_m: float, gz_m: float) -> tuple[pd.DataFrame, Path]:
 
 
 @st.cache_resource(show_spinner="Setting up recommender...")
-def load_recommender(_df: pd.DataFrame, n_rows: int) -> SpotifyRecommender:
-    _ = n_rows
+def load_recommender(_df: pd.DataFrame, rec_m: float, version: str = CACHE_VERSION) -> SpotifyRecommender:
+    _ = (rec_m, version)
     return SpotifyRecommender(_df)
 
 
 @st.cache_resource(show_spinner="Loading Hit-Song ML model...")
-def load_hit_model(_df: pd.DataFrame, model_m: float) -> dict:
-    _ = model_m
+def load_hit_model(_df: pd.DataFrame, model_m: float, version: str = CACHE_VERSION) -> dict:
+    _ = (model_m, version)
     try:
         saved = joblib.load(MODEL_PATH)
         if {"pipeline", "metrics", "genres"}.issubset(saved.keys()):
@@ -182,9 +186,9 @@ def style_chart(fig: go.Figure, right_margin: int = 50) -> go.Figure:
 # ---------------------------------------------------------------------------
 # 3. Load Data, Sidebar & Header
 # ---------------------------------------------------------------------------
-df, db_path = load_data_and_db(_mtime(CLEAN_CSV), _mtime(CLEAN_GZ))
-recommender = load_recommender(df, len(df))
-hit_model = load_hit_model(df, _mtime(MODEL_PATH))
+df, db_path = load_data_and_db(_mtime(CLEAN_CSV), _mtime(CLEAN_GZ), CACHE_VERSION)
+recommender = load_recommender(df, _mtime(RECOMMENDER_PATH), CACHE_VERSION)
+hit_model = load_hit_model(df, _mtime(MODEL_PATH), CACHE_VERSION)
 kpis = get_summary_kpis(db_path).iloc[0]
 dna_summary = get_hit_vs_regular_dna(db_path)
 
@@ -258,6 +262,8 @@ with tab1:
         "acousticness": acoustic, "instrumentalness": inst, "speechiness": speech, "tempo": tempo,
     }
     playlist = recommender.recommend_by_mood(mood_profile, top_n, genres_sel or None, min_pop, allow_exp)
+    if not playlist.empty and "match_pct" not in playlist.columns and "match_score_pct" in playlist.columns:
+        playlist = playlist.rename(columns={"match_score_pct": "match_pct"})
 
     with col_right:
         if playlist.empty:
@@ -320,6 +326,8 @@ with tab2:
         chosen_id = found.loc[found["label"] == chosen_label, "track_id"].iloc[0]
 
         seed, similar = recommender.recommend_similar_songs(chosen_id, top_n=sim_n, same_genre_only=same_genre)
+        if not similar.empty and "match_pct" not in similar.columns and "match_score_pct" in similar.columns:
+            similar = similar.rename(columns={"match_score_pct": "match_pct"})
         if seed is not None:
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Popularity", f"{int(seed['popularity'])} / 100")
