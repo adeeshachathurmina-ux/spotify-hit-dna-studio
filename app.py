@@ -15,6 +15,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import precision_score, recall_score, roc_auc_score
@@ -22,6 +23,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from src.ai_dj import generate_ai_mood_plan
 from src.recommender import PRESET_MOODS, RADAR_FEATURES, SpotifyRecommender
 from src.sql_analysis import (
     get_explicit_vs_clean,
@@ -199,9 +201,21 @@ with st.sidebar:
         "**Core Stack:**\n"
         "- Python (`pandas`, `numpy`, `scipy`)\n"
         "- SQLite (`GROUP BY`, `HAVING`, `CASE WHEN`)\n"
-        "- Scikit-Learn (`Cosine Similarity`, `Logistic Regression`)\n"
+        "- Scikit-Learn (`TF-IDF NLP AI`, `Cosine Similarity`, `Logistic Regression`)\n"
         "- Plotly & Streamlit + GitHub Actions CI/CD"
     )
+    st.markdown("---")
+    st.markdown("#### 🤖 AI Mode Settings")
+    user_gemini_key = st.text_input(
+        "Gemini API Key (Optional)",
+        type="password",
+        placeholder="Leave empty for Built-in Free AI",
+        help="AI Mode works 100% free without a key using TF-IDF NLP. Add a Gemini API key to upgrade to Google Gemini (gemini-helium).",
+    )
+    st.caption(
+        "Active AI: **✨ Google Gemini**" if user_gemini_key.strip() else "Active AI: **🤖 Built-in NLP AI (Free)**"
+    )
+    st.markdown("---")
     st.markdown("[View Source on GitHub](https://github.com/adeeshachathurmina-ux/spotify-hit-dna-studio)")
     if st.button("🔄 Clear Cache & Reload"):
         st.cache_data.clear()
@@ -227,9 +241,156 @@ c3.metric("Hit Songs (Pop ≥ 70)", f"{int(kpis['total_hits']):,}", f"{kpis['hit
 c4.metric("ML Model ROC-AUC", f"{hit_model['metrics']['roc_auc']:.3f}", "Logistic Regression")
 st.write("")
 
-tab1, tab2, tab3, tab4 = st.tabs(
-    ["🎧 Mood Playlist Studio", "🔍 Similar Song Finder", "📊 Data Insights (SQL & Stats)", "🚀 Hit-Song Predictor (ML)"]
+tab_ai, tab1, tab2, tab3, tab4 = st.tabs(
+    [
+        "🤖 AI Mood DJ",
+        "🎧 Mood Playlist Studio",
+        "🔍 Similar Song Finder",
+        "📊 Data Insights (SQL & Stats)",
+        "🚀 Hit-Song Predictor (ML)",
+    ]
 )
+
+# ===========================================================================
+# TAB 0: AI MOOD DJ MODE (NATURAL LANGUAGE -> AUDIO DNA -> PLAYLIST!)
+# ===========================================================================
+with tab_ai:
+    st.subheader("🤖 AI Mood DJ — Describe Your Vibe in Plain Words")
+    st.caption(
+        "Type how you feel or what you're doing (English or Singlish!) — AI translates your prompt into Spotify Audio DNA and builds your playlist. Follow up with tweaks like 'make it faster' or 'more acoustic'!"
+    )
+
+    if "ai_history" not in st.session_state:
+        st.session_state["ai_history"] = []
+    if "ai_last_plan" not in st.session_state:
+        st.session_state["ai_last_plan"] = None
+
+    # One-click quick starter prompts
+    qp1, qp2, qp3, qp4, qp_reset = st.columns([1.2, 1.2, 1.2, 1.2, 0.7])
+    quick_prompt = None
+    if qp1.button("📚 Late-Night Study", width="stretch"):
+        quick_prompt = "Late night exam study at 2 AM, calm lo-fi piano with no vocals"
+    if qp2.button("💪 Gym Workout", width="stretch"):
+        quick_prompt = "Heavy gym workout, fast energetic hype beats"
+    if qp3.button("🌧️ Rainy Chill", width="stretch"):
+        quick_prompt = "Rainy evening coffee vibe, soft chill acoustic songs"
+    if qp4.button("🎉 Friday Party", width="stretch"):
+        quick_prompt = "Friday night upbeat dance party with friends"
+    if qp_reset.button("🔄 Reset", width="stretch"):
+        st.session_state["ai_history"] = []
+        st.session_state["ai_last_plan"] = None
+        st.rerun()
+
+    with st.form("ai_dj_form", clear_on_submit=True):
+        f_in, f_btn = st.columns([4.2, 1.0])
+        with f_in:
+            typed_prompt = st.text_input(
+                "Ask AI Mood DJ",
+                placeholder="e.g., 'Exam padam karanna calm piano music' or 'Make it faster and happier!'",
+                label_visibility="collapsed",
+            )
+        with f_btn:
+            submitted = st.form_submit_button("✨ Generate Mix", type="primary", width="stretch")
+
+    active_prompt = quick_prompt or (typed_prompt.strip() if submitted and typed_prompt.strip() else None)
+    if active_prompt:
+        all_valid_genres = sorted(df["track_genre"].unique().tolist())
+        secret_key = ""
+        try:
+            secret_key = st.secrets.get("GEMINI_API_KEY", "")
+        except Exception:
+            secret_key = ""
+        plan = generate_ai_mood_plan(
+            prompt=active_prompt,
+            valid_genres=all_valid_genres,
+            previous_plan=st.session_state["ai_last_plan"],
+            gemini_api_key=user_gemini_key.strip() or secret_key,
+        )
+        ai_pl = recommender.recommend_by_mood(
+            mood=plan["audio_dna"],
+            top_n=12,
+            genres=plan["genres"] if plan["genres"] else None,
+            min_popularity=40,
+            allow_explicit=plan["allow_explicit"],
+        )
+        # Fallback across all genres if strict genre filter returned too few tracks
+        if len(ai_pl) < 8:
+            ai_pl = recommender.recommend_by_mood(
+                mood=plan["audio_dna"],
+                top_n=12,
+                genres=None,
+                min_popularity=35,
+                allow_explicit=plan["allow_explicit"],
+            )
+        if not ai_pl.empty and "match_pct" not in ai_pl.columns and "match_score_pct" in ai_pl.columns:
+            ai_pl = ai_pl.rename(columns={"match_score_pct": "match_pct"})
+
+        st.session_state["ai_last_plan"] = plan
+        st.session_state["ai_history"].append({"prompt": active_prompt, "plan": plan, "playlist": ai_pl})
+
+    if not st.session_state["ai_history"]:
+        st.info("👆 Click any quick mood above or type your own vibe (English or Singlish) to launch **AI Mood DJ**!")
+    else:
+        # Show conversation history cleanly
+        for idx, turn in enumerate(st.session_state["ai_history"]):
+            with st.chat_message("user"):
+                st.write(turn["prompt"])
+            with st.chat_message("assistant", avatar="🎧"):
+                p = turn["plan"]
+                st.markdown(f"### {p['vibe_title']}  `{p['engine']}`")
+                st.write(p["dj_reply"])
+
+                dna = p["audio_dna"]
+                am1, am2, am3, am4, am5 = st.columns(5)
+                am1.metric("Energy", f"{dna['energy']:.2f}")
+                am2.metric("Happiness", f"{dna['valence']:.2f}")
+                am3.metric("Danceability", f"{dna['danceability']:.2f}")
+                am4.metric("Acoustic", f"{dna['acousticness']:.2f}")
+                am5.metric("Tempo", f"{dna['tempo']:.0f} BPM")
+
+                # Show full visual playlist + Radar + Spotify Player for the latest AI turn
+                if idx == len(st.session_state["ai_history"]) - 1:
+                    pl_now = turn["playlist"]
+                    if not pl_now.empty:
+                        top_tid = str(pl_now.iloc[0]["track_id"])
+                        st.markdown(f"**🎵 Top AI Pick: _{pl_now.iloc[0]['track_name']}_ — {pl_now.iloc[0]['artists']}**")
+                        components.iframe(
+                            f"https://open.spotify.com/embed/track/{top_tid}?utm_source=generator&theme=0",
+                            height=152,
+                        )
+
+                        ai_c1, ai_c2 = st.columns([1, 1.55], gap="large")
+                        with ai_c1:
+                            pl_avg = {f: float(pl_now[f].mean()) for f in RADAR_FEATURES}
+                            st.plotly_chart(
+                                make_radar_chart(dna, "AI Target DNA", pl_avg, "AI Playlist Avg", "AI Mood DNA Match", height=340),
+                                width="stretch",
+                                key=f"ai_radar_{idx}",
+                            )
+                        with ai_c2:
+                            st.markdown(f"**🎧 AI-Curated Top {len(pl_now)} Tracks** *(click `▶ Listen` to play on Spotify)*")
+                            st.dataframe(
+                                pl_now[["track_name", "artists", "track_genre", "popularity", "match_pct", "spotify_url"]],
+                                width="stretch",
+                                hide_index=True,
+                                column_config={
+                                    "track_name": st.column_config.TextColumn("Track", width="medium"),
+                                    "artists": st.column_config.TextColumn("Artist(s)", width="medium"),
+                                    "track_genre": "Genre",
+                                    "popularity": st.column_config.ProgressColumn("Popularity", min_value=0, max_value=100, format="%d"),
+                                    "match_pct": st.column_config.NumberColumn("Match %", format="%.1f%%"),
+                                    "spotify_url": st.column_config.LinkColumn("Spotify", display_text="▶ Listen"),
+                                },
+                            )
+                            ai_csv = pl_now[["track_name", "artists", "track_genre", "popularity", "match_pct", "spotify_url"]].to_csv(index=False).encode("utf-8")
+                            st.download_button(
+                                "⬇️ Download AI Playlist (CSV)",
+                                ai_csv,
+                                "ai_dj_playlist.csv",
+                                "text/csv",
+                                key=f"ai_dl_{idx}",
+                            )
+                        st.caption("💡 Tip: Try typing a follow-up above like **'make it faster and happier'** or **'more acoustic with no vocals'**!")
 
 # ===========================================================================
 # TAB 1: MOOD PLAYLIST STUDIO

@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from src.ai_dj import generate_ai_mood_plan
 from src.recommender import PRESET_MOODS, SpotifyRecommender
 from src.sql_analysis import (
     get_explicit_vs_clean,
@@ -90,12 +91,35 @@ def test_hit_predictor_model():
     assert 0.0 <= prob <= 1.0
 
 
+def test_ai_mood_dj_nlp_and_refinement(spotify_data):
+    df, _ = spotify_data
+    genres = sorted(df["track_genre"].unique().tolist())
+
+    # Test English & Singlish natural-language mood parsing
+    p1 = generate_ai_mood_plan("Exam padam karanna late night calm piano with no vocals", genres)
+    assert p1["engine"] == "Built-in NLP AI (TF-IDF)"
+    assert p1["audio_dna"]["energy"] < 0.45
+    assert p1["audio_dna"]["instrumentalness"] >= 0.70
+
+    # Test multi-turn refinement ("make it faster and happier")
+    p2 = generate_ai_mood_plan("make it faster and happier with vocals", genres, previous_plan=p1)
+    assert p2["audio_dna"]["tempo"] > p1["audio_dna"]["tempo"]
+    assert p2["audio_dna"]["valence"] > p1["audio_dna"]["valence"]
+    assert p2["audio_dna"]["instrumentalness"] < p1["audio_dna"]["instrumentalness"]
+
+
 def test_streamlit_app_renders():
     at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=60)
     at.run()
     assert len(at.exception) == 0, f"App errors: {[str(e.value) for e in at.exception]}"
-    assert len(at.tabs) == 4
+    assert len(at.tabs) == 5
+
+    # Click the first AI Mood DJ quick button ("📚 Late-Night Study")
+    study_btn = [b for b in at.button if "Late-Night Study" in b.label][0]
+    study_btn.click().run()
+    assert len(at.exception) == 0, f"AI Mood DJ raised errors: {[str(e.value) for e in at.exception]}"
 
     # Verify special characters in Tab 2 search box don't crash the app
-    at.text_input[0].input("(feat.").run()
+    search_box = [t for t in at.text_input if "Search Song" in t.label][0]
+    search_box.input("(feat.").run()
     assert len(at.exception) == 0

@@ -48,10 +48,11 @@
 This project analyzes **114,000 Spotify tracks** (cleaned down to **81,198 unique songs** across **114 genres**) and turns the analysis into an interactive dark-mode web application.
 
 ### What You Can Do in the App
-1. **🎧 Mood Playlist Studio:** Pick a mood preset (*Deep Study, Gym Workout, Party, Late Night Chill, Rainy Day*) or adjust 7 Audio DNA sliders → generates a matching playlist using **Cosine Similarity**, displays a **Plotly Radar Chart**, includes direct **Spotify Listen links**, and exports to CSV.
-2. **🔍 Similar Song Finder:** Search any song or artist across all **81,198 tracks** to compare its Audio DNA and discover the Top 10 most musically similar tracks.
-3. **📊 Data Insights (SQL & Stats):** Explore **SQLite SQL queries** (Top Genres, Explicit vs Clean, Song Length Sweet Spot, Hit vs Regular Audio DNA) backed by **Chi-Square statistical tests**.
-4. **🚀 Hit-Song Predictor (ML):** Design a custom song and predict its **Hit-Song Potential** (`popularity >= 70`) using a balanced **Logistic Regression** model (`ROC-AUC: 0.908`, `Recall: 85.9%`).
+1. **🤖 AI Mood DJ (Natural-Language AI Mode):** Describe how you feel in plain English or Singlish (e.g., *"Late night exam study with calm piano"* or *"make it faster and happier!"*) → our **Built-in NLP AI (TF-IDF + Multi-Turn Refinement)** — with optional **Google Gemini (`gemini-helium`)** upgrade — translates your text into exact Spotify Audio DNA, plays the #1 AI pick in an **Embedded Spotify Player**, renders a **Radar Chart**, and curates a Top 12 playlist!
+2. **🎧 Mood Playlist Studio:** Pick a mood preset (*Deep Study, Gym Workout, Party, Late Night Chill, Rainy Day*) or adjust 7 Audio DNA sliders → generates a matching playlist using **Cosine Similarity**, displays a **Plotly Radar Chart**, includes direct **Spotify Listen links**, and exports to CSV.
+3. **🔍 Similar Song Finder:** Search any song or artist across all **81,198 tracks** to compare its Audio DNA and discover the Top 10 most musically similar tracks.
+4. **📊 Data Insights (SQL & Stats):** Explore parameterized **SQLite SQL queries** (Top Genres, Top Hit Artists, Explicit vs Clean, Song Length Sweet Spot, Hit vs Regular Audio DNA) backed by dynamic **Chi-Square statistical tests**.
+5. **🚀 Hit-Song Predictor (ML):** Design a custom song and predict its **Hit-Song Potential** (`popularity >= 70`) using a balanced **Logistic Regression** model (`ROC-AUC: 0.908`, `Recall: 85.9%`) alongside a **Your Song vs Average Hit** Radar Chart.
 
 ---
 
@@ -76,13 +77,14 @@ spotify-hit-dna-studio/
 ├── models/
 │   └── hit_predictor.joblib      # Trained Logistic Regression pipeline
 ├── src/
+│   ├── ai_dj.py                  # AI Mood DJ (TF-IDF NLP + optional Google Gemini)
 │   ├── clean_data.py             # Step 1: Data cleaning & SQLite database creation
-│   ├── sql_analysis.py           # Step 2: 5 SQLite SQL queries + 2 Chi-Square tests
+│   ├── sql_analysis.py           # Step 2: 6 parameterized SQLite queries + Chi-Square tests
 │   ├── recommender.py            # Step 3: Cosine Similarity mood & song recommender
 │   └── train_model.py            # Step 4: 80/20 Logistic Regression Hit Predictor
 ├── tests/
 │   └── test_app.py               # Automated pytest & Streamlit AppTest suite
-├── app.py                        # Step 5: 4-Tab Streamlit Web Application
+├── app.py                        # Step 5: 5-Tab Streamlit Web Application (with AI Mode)
 ├── pytest.ini
 ├── requirements.txt
 └── README.md
