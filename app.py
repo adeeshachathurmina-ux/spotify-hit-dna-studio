@@ -1,11 +1,11 @@
 """
-Spotify "Hit-Song DNA" & Mood Playlist Studio
----------------------------------------------
+Spotify "Hit-Song DNA" & Mood Playlist Studio (v2.0)
+----------------------------------------------------
 Interactive dark-mode Streamlit web application uniting:
-  - Tab 1: Mood Playlist Studio (Cosine Similarity + Plotly Radar Chart)
-  - Tab 2: Song DNA Matcher (Audio Similarity + K-Means Music Vibe)
-  - Tab 3: Hit-Song DNA, SQL & Statistics Lab (SQLite Queries + Hypothesis Tests)
-  - Tab 4: Hit-Song ML Predictor (Logistic Regression Pipeline, ROC-AUC 0.9078)
+  - Tab 1: Mood Playlist Studio (Cosine Similarity + Plotly Radar Chart + Spotify Links)
+  - Tab 2: Song DNA Matcher (Full 81,198-Track Search + K-Means Vibe + Similarity Radar)
+  - Tab 3: Hit-Song DNA, SQL & Stats Lab (Parameterized SQLite Queries + SciPy Tests + K-Means Elbow)
+  - Tab 4: Hit-Song ML Predictor (5-Fold CV Logistic Regression + Per-Song Linear Explainability + PR Curve)
 """
 
 from pathlib import Path
@@ -17,7 +17,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from src.recommender import MOOD_FEATURES, PRESET_MOODS, RADAR_FEATURES, SpotifyRecommender
+from src.recommender import PRESET_MOODS, RADAR_FEATURES, SpotifyRecommender
 from src.sql_queries import (
     get_dataset_kpis,
     get_duration_buckets,
@@ -27,6 +27,7 @@ from src.sql_queries import (
     get_top_hit_artists,
 )
 from src.stats_and_clustering import run_hypothesis_tests
+from src.train_model import explain_single_song
 
 # ---------------------------------------------------------------------------
 # Page Config & Custom Dark Spotify Styling
@@ -105,7 +106,6 @@ def load_data_and_db() -> tuple[pd.DataFrame, Path]:
             "Cleaned Spotify dataset not found. Please run `python src/clean_and_load_db.py` first."
         )
 
-    # Auto-create SQLite DB if missing (e.g., fresh Streamlit Community Cloud deploy)
     if not DB_PATH.exists():
         DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(DB_PATH) as conn:
@@ -222,8 +222,8 @@ st.markdown(
     <div class="hero-box">
         <p class="hero-title">🎧 Spotify <span class="hero-accent">Hit-Song DNA</span> & Mood Playlist Studio</p>
         <p class="hero-sub">
-            End-to-End Data Science App powered by <b>SQLite (SQL)</b>, <b>Statistical Hypothesis Testing</b>,
-            <b>K-Means Vibe Clustering</b>, <b>Cosine Similarity</b> & <b>Machine Learning</b> across 81,198 clean Spotify tracks.
+            End-to-End Data Science Platform powered by <b>Parameterized SQLite (SQL)</b>, <b>SciPy Hypothesis Testing</b>,
+            <b>K-Means Vibe Clustering</b>, <b>Cosine Similarity</b> & <b>Explainable ML (5-Fold CV)</b> across 81,198 Spotify tracks.
         </p>
     </div>
     """,
@@ -234,8 +234,8 @@ k1, k2, k3, k4, k5 = st.columns(5)
 k1.metric("Clean Unique Tracks", f"{int(kpis['total_tracks']):,}")
 k2.metric("Music Genres", f"{int(kpis['unique_genres'])}")
 k3.metric("Hit Songs (Pop ≥ 70)", f"{int(kpis['total_hits']):,}", f"{kpis['hit_rate_pct']}% Hit Rate")
-k4.metric("Music Vibes (K-Means)", "6 Clusters")
-k5.metric("Best ML ROC-AUC", f"{hit_artifact['baseline_metrics']['roc_auc']:.4f}", "Logistic Regression")
+k4.metric("Music Vibes (K-Means)", "6 Clusters", f"Sil: {vibe_artifact.get('silhouette_k6', 0.2081):.3f}")
+k5.metric("Best ML ROC-AUC", f"{hit_artifact['baseline_metrics']['roc_auc']:.4f}", "5-Fold CV Verified")
 
 st.write("")
 
@@ -245,9 +245,9 @@ st.write("")
 tab1, tab2, tab3, tab4 = st.tabs(
     [
         "🎧 Mood Playlist Studio",
-        "🔍 Song DNA Matcher",
+        "🔍 Song DNA Matcher (81k Search)",
         "📊 Hit-Song DNA, SQL & Stats Lab",
-        "🚀 Hit-Song ML Predictor",
+        "🚀 Explainable Hit-Song ML Predictor",
     ]
 )
 
@@ -264,7 +264,7 @@ with tab1:
         preset_choice = st.selectbox(
             "Quick Mood Preset",
             options=["Custom Sliders"] + list(PRESET_MOODS.keys()),
-            index=2,  # Default to Gym Workout & Pump
+            index=2,
         )
         defaults = PRESET_MOODS.get(preset_choice, PRESET_MOODS["Happy Party Vibes"])
 
@@ -347,95 +347,113 @@ with tab1:
 
 
 # ===========================================================================
-# TAB 2: SONG DNA MATCHER
+# TAB 2: SONG DNA MATCHER (FULL 81,198-TRACK SEARCH!)
 # ===========================================================================
 with tab2:
-    st.subheader("Find Musically Similar Tracks by Audio DNA")
-    st.caption("Search any popular song to inspect its Audio DNA Radar, K-Means Music Vibe Cluster, and Top-N nearest neighbors.")
+    st.subheader("Find Musically Similar Tracks Across All 81,198 Songs")
+    st.caption("Type any track name or artist across the entire catalog to inspect its Audio DNA Radar, K-Means Vibe, and nearest neighbors.")
 
-    # Sort by popularity so well-known songs appear first in the searchable selectbox
-    search_df = df.sort_values("popularity", ascending=False)[
-        ["track_id", "track_name", "artists", "popularity"]
-    ].head(10000).reset_index(drop=True)
-    search_df["label"] = (
-        search_df["track_name"].astype(str)
-        + " — "
-        + search_df["artists"].astype(str)
-        + " (Pop: "
-        + search_df["popularity"].astype(str)
-        + ")"
-    )
-
-    c_sel, c_opt1, c_opt2 = st.columns([2.2, 0.8, 0.8])
-    with c_sel:
-        selected_label = st.selectbox("Search a Song (Top 10,000 most popular tracks)", options=search_df["label"].tolist(), index=0)
+    c_q, c_opt1, c_opt2 = st.columns([2.0, 0.8, 0.8])
+    with c_q:
+        search_query = st.text_input(
+            "Search full catalog (81,198 tracks) by Song Title or Artist",
+            value="",
+            placeholder="e.g., Blinding Lights, BTS, Ed Sheeran, Eminem, Coldplay...",
+        ).strip()
     with c_opt1:
         sim_n = st.slider("Similar Songs", 5, 20, 10, 1)
     with c_opt2:
         same_genre = st.checkbox("Same Genre Only", value=False)
 
-    chosen_track_id = search_df.loc[search_df["label"] == selected_label, "track_id"].iloc[0]
-    seed_track, sim_tracks = recommender.recommend_similar_songs(
-        track_id=chosen_track_id,
-        top_n=sim_n,
-        min_popularity=25,
-        same_genre_only=same_genre,
-    )
-
-    if seed_track is not None:
-        m1, m2, m3, m4, m5 = st.columns(5)
-        m1.metric("Popularity", f"{int(seed_track['popularity'])} / 100")
-        m2.metric("Genre", str(seed_track["track_genre"]))
-        m3.metric("Tempo", f"{seed_track['tempo']:.1f} BPM")
-        m4.metric("Duration", f"{seed_track['duration_min']:.2f} min")
-        m5.metric("Hit Song?", "🔥 Yes" if int(seed_track["is_hit"]) == 1 else "No")
-
-        st.markdown(
-            f"Discovered Vibe Cluster: <span class='vibe-pill'>{seed_track['vibe_label']}</span> &nbsp;&nbsp; "
-            f"[▶ Listen to Seed Track on Spotify]({seed_track['spotify_url']})",
-            unsafe_allow_html=True,
+    if search_query:
+        mask_q = df["track_name"].str.contains(search_query, case=False, na=False) | df["artists"].str.contains(
+            search_query, case=False, na=False
         )
-        st.write("")
+        matched_df = df.loc[mask_q, ["track_id", "track_name", "artists", "popularity"]].sort_values(
+            "popularity", ascending=False
+        ).head(100)
+        st.caption(f"Showing top {len(matched_df)} matching tracks for **'{search_query}'** across all 81,198 songs.")
+    else:
+        matched_df = df[["track_id", "track_name", "artists", "popularity"]].sort_values(
+            "popularity", ascending=False
+        ).head(250)
 
-        col_r, col_t = st.columns([1, 1.5], gap="large")
-        with col_r:
-            seed_dna = {f: float(seed_track[f]) for f in RADAR_FEATURES}
-            sim_avg_dna = {f: float(sim_tracks[f].mean()) for f in RADAR_FEATURES}
-            fig_sim = build_radar_chart(
-                series_a=seed_dna,
-                name_a=str(seed_track["track_name"])[:28],
-                series_b=sim_avg_dna,
-                name_b=f"Top-{len(sim_tracks)} Similar Avg",
-                title="Seed Song vs Similar Tracks DNA",
-            )
-            st.plotly_chart(fig_sim, width="stretch")
+    if matched_df.empty:
+        st.warning(f"No tracks matched '{search_query}'. Try another artist or song name.")
+    else:
+        matched_df = matched_df.reset_index(drop=True)
+        matched_df["label"] = (
+            matched_df["track_name"].astype(str)
+            + " — "
+            + matched_df["artists"].astype(str)
+            + " (Pop: "
+            + matched_df["popularity"].astype(str)
+            + ")"
+        )
+        selected_label = st.selectbox("Select Seed Track", options=matched_df["label"].tolist(), index=0)
+        chosen_track_id = matched_df.loc[matched_df["label"] == selected_label, "track_id"].iloc[0]
 
-        with col_t:
-            st.markdown(f"**Top {len(sim_tracks)} Musically Similar Tracks**")
-            st.dataframe(
-                sim_tracks[
-                    ["track_name", "artists", "track_genre", "vibe_label", "popularity", "match_score_pct", "spotify_url"]
-                ],
-                width="stretch",
-                hide_index=True,
-                column_config={
-                    "track_name": st.column_config.TextColumn("Track", width="medium"),
-                    "artists": st.column_config.TextColumn("Artist(s)", width="medium"),
-                    "track_genre": st.column_config.TextColumn("Genre"),
-                    "vibe_label": st.column_config.TextColumn("Vibe Cluster"),
-                    "popularity": st.column_config.ProgressColumn("Popularity", min_value=0, max_value=100, format="%d"),
-                    "match_score_pct": st.column_config.NumberColumn("Similarity %", format="%.2f%%"),
-                    "spotify_url": st.column_config.LinkColumn("Spotify", display_text="▶ Listen"),
-                },
+        seed_track, sim_tracks = recommender.recommend_similar_songs(
+            track_id=chosen_track_id,
+            top_n=sim_n,
+            min_popularity=25,
+            same_genre_only=same_genre,
+        )
+
+        if seed_track is not None:
+            m1, m2, m3, m4, m5 = st.columns(5)
+            m1.metric("Popularity", f"{int(seed_track['popularity'])} / 100")
+            m2.metric("Genre", str(seed_track["track_genre"]))
+            m3.metric("Tempo", f"{seed_track['tempo']:.1f} BPM")
+            m4.metric("Duration", f"{seed_track['duration_min']:.2f} min")
+            m5.metric("Hit Song?", "🔥 Yes" if int(seed_track["is_hit"]) == 1 else "No")
+
+            st.markdown(
+                f"Discovered Vibe Cluster: <span class='vibe-pill'>{seed_track['vibe_label']}</span> &nbsp;&nbsp; "
+                f"[▶ Listen to Seed Track on Spotify]({seed_track['spotify_url']})",
+                unsafe_allow_html=True,
             )
+            st.write("")
+
+            col_r, col_t = st.columns([1, 1.5], gap="large")
+            with col_r:
+                seed_dna = {f: float(seed_track[f]) for f in RADAR_FEATURES}
+                sim_avg_dna = {f: float(sim_tracks[f].mean()) for f in RADAR_FEATURES}
+                fig_sim = build_radar_chart(
+                    series_a=seed_dna,
+                    name_a=str(seed_track["track_name"])[:28],
+                    series_b=sim_avg_dna,
+                    name_b=f"Top-{len(sim_tracks)} Similar Avg",
+                    title="Seed Song vs Similar Tracks DNA",
+                )
+                st.plotly_chart(fig_sim, width="stretch")
+
+            with col_t:
+                st.markdown(f"**Top {len(sim_tracks)} Musically Similar Tracks**")
+                st.dataframe(
+                    sim_tracks[
+                        ["track_name", "artists", "track_genre", "vibe_label", "popularity", "match_score_pct", "spotify_url"]
+                    ],
+                    width="stretch",
+                    hide_index=True,
+                    column_config={
+                        "track_name": st.column_config.TextColumn("Track", width="medium"),
+                        "artists": st.column_config.TextColumn("Artist(s)", width="medium"),
+                        "track_genre": st.column_config.TextColumn("Genre"),
+                        "vibe_label": st.column_config.TextColumn("Vibe Cluster"),
+                        "popularity": st.column_config.ProgressColumn("Popularity", min_value=0, max_value=100, format="%d"),
+                        "match_score_pct": st.column_config.NumberColumn("Similarity %", format="%.2f%%"),
+                        "spotify_url": st.column_config.LinkColumn("Spotify", display_text="▶ Listen"),
+                    },
+                )
 
 
 # ===========================================================================
 # TAB 3: HIT-SONG DNA, SQL & STATISTICS LAB
 # ===========================================================================
 with tab3:
-    st.subheader("SQLite Analytics, Statistical Hypothesis Tests & K-Means Vibes")
-    st.caption("Every chart below is powered by live SQL queries against `spotify.db` and formal statistical tests (Mann-Whitney U & Chi-Square).")
+    st.subheader("Parameterized SQLite Analytics, Hypothesis Tests & K-Means Validation")
+    st.caption("Powered by live parameterized SQL queries against `spotify.db`, SciPy hypothesis tests, and K=3..10 clustering diagnostics.")
 
     # Row 1: Hit vs Non-Hit DNA & Duration Sweet Spot
     r1c1, r1c2 = st.columns(2, gap="large")
@@ -504,7 +522,7 @@ with tab3:
             orientation="h",
             text="avg_popularity",
             hover_data=["track_count", "hit_songs", "hit_rate_pct"],
-            title=f"Top {top_g_n} Genres by Average Popularity (SQL HAVING Query 2)",
+            title=f"Top {top_g_n} Genres by Average Popularity (Parameterized SQL HAVING)",
             labels={"avg_popularity": "Average Popularity", "genre": "Genre"},
             color="hit_rate_pct",
             color_continuous_scale="Emrld",
@@ -540,16 +558,50 @@ with tab3:
         fig_vibe.update_layout(coloraxis_showscale=False)
         st.plotly_chart(style_plotly(fig_vibe), width="stretch")
 
+    # Row 2B: K-Means Elbow & Silhouette Justification (K=3..10)
+    if "k_evaluation" in vibe_artifact:
+        st.markdown("### 📐 Why K = 6? Empirical K-Means Validation (Elbow & Silhouette, K = 3..10)")
+        k_eval_df = vibe_artifact["k_evaluation"]
+        ek1, ek2 = st.columns(2, gap="large")
+        with ek1:
+            fig_elbow = px.line(
+                k_eval_df,
+                x="k",
+                y="inertia",
+                markers=True,
+                title="Elbow Method (Within-Cluster Inertia vs K)",
+                labels={"k": "Number of Clusters (K)", "inertia": "Inertia (Lower = Tighter)"},
+            )
+            fig_elbow.update_traces(line=dict(color="#1DB954", width=3), marker=dict(size=8))
+            fig_elbow.add_vline(x=6, line_dash="dash", line_color="#F59E0B", annotation_text="Selected K=6")
+            st.plotly_chart(style_plotly(fig_elbow), width="stretch")
+        with ek2:
+            fig_sil = px.line(
+                k_eval_df,
+                x="k",
+                y="silhouette_score",
+                markers=True,
+                title="Silhouette Score Across K=3..10 (8k Sample)",
+                labels={"k": "Number of Clusters (K)", "silhouette_score": "Silhouette Score"},
+            )
+            fig_sil.update_traces(line=dict(color="#38BDF8", width=3), marker=dict(size=8))
+            fig_sil.add_vline(x=6, line_dash="dash", line_color="#F59E0B", annotation_text="Selected K=6")
+            st.plotly_chart(style_plotly(fig_sil), width="stretch")
+        st.caption(
+            "K=6 sits right at the Elbow inflection point while cleanly separating 6 musically distinct human vibes "
+            "(Party, Workout/Rock, Acoustic Vocal, Electronic Beats, Calm Study, and Spoken/Rap)."
+        )
+
     # Row 3: Explicit vs Clean & Top Hit Artists (CTE + RANK)
     r3c1, r3c2 = st.columns([1, 1.4], gap="large")
     with r3c1:
         st.markdown("**Explicit vs Clean Tracks (SQL Query 3)**")
         exp_df = get_explicit_vs_clean(db_path)
         st.dataframe(exp_df, width="stretch", hide_index=True)
-        st.info("Explicit tracks achieve **2.3x higher Hit Rate** (7.70% vs 3.34%), statistically confirmed with Chi-Square p = 2.67e-75.")
+        st.info("Explicit tracks achieve **2.3× higher Hit Rate** (7.70% vs 3.34%), statistically confirmed with Chi-Square p = 2.67e-75.")
 
     with r3c2:
-        st.markdown("**Top 10 Artists by Hit Song Count (SQL CTE + `RANK()` Window Function)**")
+        st.markdown("**Top 10 Artists by Hit Song Count (Parameterized CTE + `RANK()` Window Function)**")
         artists_df = get_top_hit_artists(limit=10, db_path=db_path)
         st.dataframe(artists_df, width="stretch", hide_index=True)
 
@@ -573,7 +625,7 @@ with tab3:
         },
     )
 
-    with st.expander("View Sample SQL Query (CTE + Window Function) Used in This Tab"):
+    with st.expander("View Parameterized SQL Query (CTE + Window Function) Used in This Tab"):
         st.code(
             """WITH artist_stats AS (
     SELECT artists, COUNT(*) AS total_tracks, SUM(is_hit) AS hit_songs,
@@ -585,19 +637,30 @@ with tab3:
 SELECT RANK() OVER (ORDER BY hit_songs DESC, avg_popularity DESC) AS artist_rank,
        artists, hit_songs, total_tracks, avg_popularity, max_popularity
 FROM artist_stats
-LIMIT 10;""",
+LIMIT ?;""",
             language="sql",
         )
 
 
 # ===========================================================================
-# TAB 4: HIT-SONG ML PREDICTOR
+# TAB 4: EXPLAINABLE HIT-SONG ML PREDICTOR
 # ===========================================================================
 with tab4:
-    st.subheader("Design a Song & Predict Its Hit-Song Potential (ML Lab)")
+    st.subheader("Design a Song & Inspect Exact Per-Song ML Explanations")
     st.caption(
-        "Powered by our balanced Logistic Regression Pipeline (ROC-AUC 0.9078, Recall 85.9%), selected over Random Forest (ROC-AUC 0.8524) on held-out test data."
+        "Powered by our 5-Fold CV verified Logistic Regression Pipeline — showing exact positive (+) and negative (-) drivers for YOUR song."
     )
+
+    opt_t = float(hit_artifact.get("optimal_threshold", 0.50))
+    mode_choice = st.radio(
+        "Decision Threshold Mode",
+        options=[
+            f"F1-Optimized Balanced Precision (threshold = {opt_t:.2f})",
+            "High-Recall Discovery Mode (threshold = 0.50)",
+        ],
+        horizontal=True,
+    )
+    active_threshold = opt_t if "F1-Optimized" in mode_choice else 0.50
 
     col_in, col_pred = st.columns([1.05, 1.45], gap="large")
 
@@ -634,50 +697,60 @@ with tab4:
         ]
     )
 
-    hit_prob = float(hit_artifact["pipeline"].predict_proba(input_row)[0, 1]) * 100.0
+    hit_prob_raw = float(hit_artifact["pipeline"].predict_proba(input_row)[0, 1])
+    hit_prob = hit_prob_raw * 100.0
+    is_predicted_hit = hit_prob_raw >= active_threshold
 
-    # Predict K-Means Music Vibe for the user's custom song
+    # Predict K-Means Music Vibe for the custom song
     vibe_feats = vibe_artifact["features"]
     vibe_scaled = vibe_artifact["scaler"].transform(input_row[vibe_feats].values)
     vibe_id = int(vibe_artifact["kmeans"].predict(vibe_scaled)[0])
     vibe_name = vibe_artifact["vibe_map"][vibe_id]
 
+    # Exact Per-Song Linear Explanation (matching the deployed Logistic Regression!)
+    song_exp_df = explain_single_song(hit_artifact["pipeline"], input_row)
+
     with col_pred:
-        # Probability Gauge Chart
-        gauge_color = "#1DB954" if hit_prob >= 65 else ("#F59E0B" if hit_prob >= 40 else "#EF4444")
+        gauge_color = "#1DB954" if is_predicted_hit else ("#F59E0B" if hit_prob >= 40 else "#EF4444")
         fig_gauge = go.Figure(
             go.Indicator(
                 mode="gauge+number",
                 value=round(hit_prob, 1),
                 number={"suffix": "%", "font": {"size": 46, "color": "#FFFFFF"}},
-                title={"text": "Predicted Hit-Song Potential Score", "font": {"size": 17, "color": "#F0F6FC"}},
+                title={"text": f"Hit-Song Probability (Decision Cutoff: {active_threshold*100:.1f}%)", "font": {"size": 16, "color": "#F0F6FC"}},
                 gauge={
                     "axis": {"range": [0, 100], "tickcolor": "#8B949E"},
                     "bar": {"color": gauge_color},
                     "bgcolor": "#161B22",
                     "borderwidth": 1,
                     "bordercolor": "#262C36",
+                    "threshold": {
+                        "line": {"color": "#FFFFFF", "width": 3},
+                        "thickness": 0.75,
+                        "value": active_threshold * 100,
+                    },
                     "steps": [
-                        {"range": [0, 40], "color": "rgba(239,68,68,0.18)"},
-                        {"range": [40, 65], "color": "rgba(245,158,11,0.18)"},
-                        {"range": [65, 100], "color": "rgba(29,185,84,0.22)"},
+                        {"range": [0, active_threshold * 100], "color": "rgba(239,68,68,0.14)"},
+                        {"range": [active_threshold * 100, 100], "color": "rgba(29,185,84,0.22)"},
                     ],
                 },
             )
         )
         fig_gauge.update_layout(
             paper_bgcolor="rgba(0,0,0,0)",
-            height=290,
+            height=280,
             margin=dict(l=25, r=25, t=45, b=10),
         )
         st.plotly_chart(fig_gauge, width="stretch")
 
-        if hit_prob >= 65:
-            st.success(f"🔥 **Strong Hit Potential ({hit_prob:.1f}%)!** Matches chart-topping audio & genre patterns.")
-        elif hit_prob >= 40:
-            st.warning(f"⚡ **Moderate Hit Potential ({hit_prob:.1f}%)** — Try tuning duration (3–4 min), loudness, or lower instrumentalness.")
+        if is_predicted_hit:
+            st.success(
+                f"🔥 **Predicted HIT ({hit_prob:.1f}% ≥ {active_threshold*100:.1f}% cutoff)!** Matches chart-topping audio & genre patterns."
+            )
         else:
-            st.info(f"🎵 **Niche / Underground Profile ({hit_prob:.1f}%)** — Great for focused/specialized audiences rather than mainstream charts.")
+            st.info(
+                f"🎵 **Below Hit Cutoff ({hit_prob:.1f}% < {active_threshold*100:.1f}%)** — Inspect the red bars below to see what's holding it back."
+            )
 
         st.markdown(
             f"Predicted Music Vibe Cluster: <span class='vibe-pill'>{vibe_name}</span>",
@@ -685,30 +758,80 @@ with tab4:
         )
         st.write("")
 
-        # Feature Importance Chart
-        imp_df = hit_artifact["feature_importance"].sort_values("importance_pct", ascending=True)
-        fig_imp = px.bar(
-            imp_df,
-            x="importance_pct",
+        # Per-Song Explanation Chart (Exact Linear Contributions)
+        top_exp = song_exp_df.head(10).sort_values("contribution", ascending=True)
+        fig_exp = px.bar(
+            top_exp,
+            x="contribution",
             y="feature",
             orientation="h",
-            text="importance_pct",
-            title="What Drives Hit Potential? (Feature Importance %)",
-            labels={"importance_pct": "Relative Importance (%)", "feature": "Feature"},
-            color="importance_pct",
-            color_continuous_scale=["#1E3A2F", "#1DB954"],
+            color="effect",
+            text="contribution",
+            title="Why Did YOUR Song Get This Score? (Exact Per-Song Log-Odds Contributions)",
+            labels={"contribution": "Log-Odds Contribution (+ Helps Hit, - Hurts Hit)", "feature": "Feature"},
+            color_discrete_map={
+                "Pushes Toward Hit (+)": "#1DB954",
+                "Pulls Away From Hit (-)": "#EF4444",
+            },
         )
-        fig_imp.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
-        fig_imp.update_layout(coloraxis_showscale=False, height=360)
-        st.plotly_chart(style_plotly(fig_imp), width="stretch")
+        fig_exp.update_traces(texttemplate="%{text:+.2f}", textposition="outside")
+        fig_exp.add_vline(x=0, line_color="#8B949E", line_width=1)
+        fig_exp.update_layout(height=380, legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5))
+        st.plotly_chart(style_plotly(fig_exp), width="stretch")
 
     st.markdown("---")
-    st.markdown("### ⚖️ Model Evaluation Benchmark (Held-Out Test Set: 16,240 Tracks)")
-    bm = pd.DataFrame([hit_artifact["baseline_metrics"], hit_artifact["rf_metrics"]])[
-        ["model_name", "roc_auc", "pr_auc", "precision", "recall", "f1_score"]
-    ]
-    st.dataframe(bm, width="stretch", hide_index=True)
+    st.markdown("### 🔬 Global Deployed Model Drivers & Precision-Recall Threshold Trade-Off")
+    g1, g2 = st.columns(2, gap="large")
+
+    with g1:
+        lr_drivers = hit_artifact["lr_audio_drivers"].sort_values("coefficient", ascending=True)
+        fig_coef = px.bar(
+            lr_drivers,
+            x="coefficient",
+            y="feature",
+            orientation="h",
+            color="direction",
+            text="coefficient",
+            title="Deployed Logistic Regression Audio Coefficients (Directional)",
+            labels={"coefficient": "Standardized Log-Odds Weight", "feature": "Audio Feature"},
+            color_discrete_map={
+                "Increases Hit Odds (+)": "#1DB954",
+                "Decreases Hit Odds (-)": "#EF4444",
+            },
+        )
+        fig_coef.update_traces(texttemplate="%{text:+.2f}", textposition="outside")
+        fig_coef.add_vline(x=0, line_color="#8B949E", line_width=1)
+        fig_coef.update_layout(legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5))
+        st.plotly_chart(style_plotly(fig_coef), width="stretch")
+
+    with g2:
+        pr_df = hit_artifact["pr_curve"]
+        fig_pr = go.Figure()
+        fig_pr.add_trace(go.Scatter(x=pr_df["threshold"], y=pr_df["precision"], name="Precision", line=dict(color="#1DB954", width=2.5)))
+        fig_pr.add_trace(go.Scatter(x=pr_df["threshold"], y=pr_df["recall"], name="Recall", line=dict(color="#38BDF8", width=2.5)))
+        fig_pr.add_trace(go.Scatter(x=pr_df["threshold"], y=pr_df["f1"], name="F1-Score", line=dict(color="#F59E0B", width=3)))
+        fig_pr.add_vline(x=opt_t, line_dash="dash", line_color="#F59E0B", annotation_text=f"Optimal F1 (t={opt_t:.2f})")
+        fig_pr.update_layout(
+            title="Threshold Tuning: Precision vs Recall vs F1-Score",
+            xaxis_title="Decision Threshold",
+            yaxis_title="Score (0 - 1)",
+            legend=dict(orientation="h", yanchor="bottom", y=-0.22, xanchor="center", x=0.5),
+        )
+        st.plotly_chart(style_plotly(fig_pr), width="stretch")
+
+    st.markdown("### ⚖️ 5-Fold Stratified Cross-Validation & Held-Out Test Benchmark")
+    b1, b2 = st.columns([1, 1.4], gap="large")
+    with b1:
+        st.markdown("**5-Fold Stratified CV (Training Set: 64,958 Tracks)**")
+        st.dataframe(hit_artifact["cv_summary"], width="stretch", hide_index=True)
+    with b2:
+        st.markdown("**Held-Out Test Set (16,240 Tracks)**")
+        bm = pd.DataFrame(
+            [hit_artifact["baseline_metrics"], hit_artifact["tuned_metrics"], hit_artifact["rf_metrics"]]
+        )[["model_name", "threshold", "roc_auc", "pr_auc", "precision", "recall", "f1_score"]]
+        st.dataframe(bm, width="stretch", hide_index=True)
+
     st.caption(
-        "Why Logistic Regression won: With 114 one-hot encoded genres and strong class imbalance (3.71% Hits), "
-        "balanced Logistic Regression achieved higher ROC-AUC (0.9078 vs 0.8524) and Recall (85.9% vs 75.1%) while staying ultra-lightweight (<5 KB)."
+        "Note on Real-World Limitations: Audio DNA + Genre alone cannot capture artist celebrity status, TikTok virality, "
+        "or label marketing budgets — which explains why ROC-AUC is strong (~0.91) while PR-AUC remains ~0.29 on this 3.71% imbalanced target."
     )

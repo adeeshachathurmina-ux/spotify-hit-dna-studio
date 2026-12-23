@@ -1,8 +1,9 @@
 """
-Step 3: Analytical SQL Queries on the Spotify SQLite Database
--------------------------------------------------------------
+Step 3 (v2.0): Parameterized Analytical SQL Queries on the Spotify SQLite DB
+----------------------------------------------------------------------------
 Reusable SQL functions powered by data/processed/spotify.db.
-Demonstrates real-world SQL concepts:
+Demonstrates production DBMS best practices:
+  - 100% Parameterized Queries (? placeholders) to prevent SQL injection
   - Aggregations (COUNT, AVG, ROUND)
   - Filtering groups (GROUP BY + HAVING)
   - Conditional bucketing (CASE WHEN)
@@ -17,10 +18,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = PROJECT_ROOT / "data" / "processed" / "spotify.db"
 
 
-def run_query(sql: str, db_path: Path = DB_PATH) -> pd.DataFrame:
-    """Execute a SQL query against the SQLite database and return a DataFrame."""
+def run_query(sql: str, params: tuple = (), db_path: Path = DB_PATH) -> pd.DataFrame:
+    """Execute a parameterized SQL query against SQLite and return a DataFrame."""
     with sqlite3.connect(db_path) as conn:
-        return pd.read_sql_query(sql, conn)
+        return pd.read_sql_query(sql, conn, params=params)
 
 
 def get_dataset_kpis(db_path: Path = DB_PATH) -> pd.DataFrame:
@@ -36,12 +37,12 @@ def get_dataset_kpis(db_path: Path = DB_PATH) -> pd.DataFrame:
         ROUND(AVG(duration_min), 2) AS avg_duration_min
     FROM tracks;
     """
-    return run_query(sql, db_path)
+    return run_query(sql, db_path=db_path)
 
 
 def get_top_genres(limit: int = 15, min_tracks: int = 100, db_path: Path = DB_PATH) -> pd.DataFrame:
-    """Query 2: Top genres by average popularity (filtered with HAVING for fair comparison)."""
-    sql = f"""
+    """Query 2: Top genres by average popularity (parameterized HAVING & LIMIT)."""
+    sql = """
     SELECT
         track_genre AS genre,
         COUNT(*) AS track_count,
@@ -52,11 +53,11 @@ def get_top_genres(limit: int = 15, min_tracks: int = 100, db_path: Path = DB_PA
         ROUND(AVG(energy), 3) AS avg_energy
     FROM tracks
     GROUP BY track_genre
-    HAVING COUNT(*) >= {int(min_tracks)}
+    HAVING COUNT(*) >= ?
     ORDER BY avg_popularity DESC
-    LIMIT {int(limit)};
+    LIMIT ?;
     """
-    return run_query(sql, db_path)
+    return run_query(sql, params=(int(min_tracks), int(limit)), db_path=db_path)
 
 
 def get_explicit_vs_clean(db_path: Path = DB_PATH) -> pd.DataFrame:
@@ -74,7 +75,7 @@ def get_explicit_vs_clean(db_path: Path = DB_PATH) -> pd.DataFrame:
     GROUP BY explicit
     ORDER BY avg_popularity DESC;
     """
-    return run_query(sql, db_path)
+    return run_query(sql, db_path=db_path)
 
 
 def get_duration_buckets(db_path: Path = DB_PATH) -> pd.DataFrame:
@@ -95,7 +96,7 @@ def get_duration_buckets(db_path: Path = DB_PATH) -> pd.DataFrame:
     GROUP BY duration_bucket
     ORDER BY duration_bucket;
     """
-    return run_query(sql, db_path)
+    return run_query(sql, db_path=db_path)
 
 
 def get_hit_vs_nonhit_dna(db_path: Path = DB_PATH) -> pd.DataFrame:
@@ -116,12 +117,12 @@ def get_hit_vs_nonhit_dna(db_path: Path = DB_PATH) -> pd.DataFrame:
     GROUP BY is_hit
     ORDER BY is_hit DESC;
     """
-    return run_query(sql, db_path)
+    return run_query(sql, db_path=db_path)
 
 
 def get_top_hit_artists(limit: int = 10, db_path: Path = DB_PATH) -> pd.DataFrame:
-    """Query 6: CTE + Window Function (RANK) to rank artists by Hit Song count."""
-    sql = f"""
+    """Query 6: Parameterized CTE + Window Function (RANK) to rank top hit artists."""
+    sql = """
     WITH artist_stats AS (
         SELECT
             artists,
@@ -141,9 +142,9 @@ def get_top_hit_artists(limit: int = 10, db_path: Path = DB_PATH) -> pd.DataFram
         avg_popularity,
         max_popularity
     FROM artist_stats
-    LIMIT {int(limit)};
+    LIMIT ?;
     """
-    return run_query(sql, db_path)
+    return run_query(sql, params=(int(limit),), db_path=db_path)
 
 
 if __name__ == "__main__":

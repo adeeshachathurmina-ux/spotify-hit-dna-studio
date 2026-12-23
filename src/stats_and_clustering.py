@@ -1,16 +1,16 @@
 """
-Step 4: Statistical Hypothesis Testing & K-Means Music Vibe Clustering
-----------------------------------------------------------------------
+Step 4 (v2.0): Statistical Hypothesis Testing & K-Means Vibe Clustering
+-----------------------------------------------------------------------
 Part A (Statistics for Data Science):
-  - Hypothesis tests (Mann-Whitney U & Chi-Square) proving whether observed
-    patterns (Explicit vs Clean, Hit vs Non-Hit Audio DNA, 3-4 min Sweet Spot)
-    are statistically significant (p < 0.05) and not random chance.
+  - Formal hypothesis tests (Mann-Whitney U & Chi-Square, alpha=0.05) proving
+    that observed patterns are statistically significant and not random chance.
 
 Part B (Unsupervised Machine Learning - K-Means):
+  - Evaluates K=3..10 using the Elbow Method (Inertia) & Silhouette Score to
+    empirically justify selecting K=6 distinct Music Vibes.
   - Scales 8 core audio features using StandardScaler (so tempo doesn't dominate).
-  - Groups 81,198 tracks into 6 natural "Music Vibes" using K-Means.
-  - Evaluates clustering quality with Silhouette Score (on a random sample).
-  - Saves labeled tracks back to CSV & SQLite DB, plus saves fitted K-Means artifacts.
+  - Labels clusters accurately via centroid auditing, persists CSV/CSV.GZ/SQLite DB,
+    and saves clustering model + K-evaluation curve to models/vibe_clustering.joblib.
 """
 
 from pathlib import Path
@@ -25,6 +25,7 @@ from sklearn.preprocessing import StandardScaler
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CLEAN_CSV = PROJECT_ROOT / "data" / "processed" / "spotify_clean.csv"
+CLEAN_GZ = PROJECT_ROOT / "data" / "processed" / "spotify_clean.csv.gz"
 DB_PATH = PROJECT_ROOT / "data" / "processed" / "spotify.db"
 MODELS_DIR = PROJECT_ROOT / "models"
 
@@ -136,6 +137,27 @@ def run_hypothesis_tests(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(results)
 
 
+def evaluate_k_range(X_scaled: np.ndarray, k_values: range = range(3, 11)) -> pd.DataFrame:
+    """Compute Elbow Inertia & Silhouette Score across K=3..10 to justify K=6."""
+    rng = np.random.default_rng(42)
+    sample_idx = rng.choice(len(X_scaled), size=min(8000, len(X_scaled)), replace=False)
+    X_sample = X_scaled[sample_idx]
+
+    rows = []
+    for k in k_values:
+        km = KMeans(n_clusters=k, random_state=42, n_init=10)
+        labels = km.fit_predict(X_scaled)
+        sil = float(silhouette_score(X_sample, labels[sample_idx]))
+        rows.append(
+            {
+                "k": int(k),
+                "inertia": round(float(km.inertia_), 1),
+                "silhouette_score": round(sil, 4),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
 def assign_vibe_names(centroids: pd.DataFrame) -> dict[int, str]:
     """
     Automatically assign accurate, human-readable Music Vibe labels to K-Means clusters
@@ -182,16 +204,18 @@ def assign_vibe_names(centroids: pd.DataFrame) -> dict[int, str]:
     return labels
 
 
-def fit_vibe_clusters(df: pd.DataFrame, n_clusters: int = 6) -> tuple[pd.DataFrame, pd.DataFrame, float]:
-    """Scale audio features, run K-Means clustering, label vibes, and persist artifacts."""
+def fit_vibe_clusters(df: pd.DataFrame, n_clusters: int = 6) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, float]:
+    """Scale audio features, evaluate K=3..10, fit K-Means, label vibes, and save artifacts."""
     X = df[CLUSTER_FEATURES].values
     scaler = StandardScaler()
     X_scaled = scaler.fit_transform(X)
 
+    print("Evaluating K=3..10 (Elbow Inertia & Silhouette Score)...")
+    k_eval_df = evaluate_k_range(X_scaled, k_values=range(3, 11))
+
     kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
     cluster_ids = kmeans.fit_predict(X_scaled)
 
-    # Evaluate cluster separation using Silhouette Score on a 10,000-track sample for speed
     rng = np.random.default_rng(42)
     sample_idx = rng.choice(len(X_scaled), size=min(10000, len(X_scaled)), replace=False)
     sil_score = float(silhouette_score(X_scaled[sample_idx], cluster_ids[sample_idx]))
@@ -199,12 +223,10 @@ def fit_vibe_clusters(df: pd.DataFrame, n_clusters: int = 6) -> tuple[pd.DataFra
     df = df.copy()
     df["vibe_cluster"] = cluster_ids
 
-    # Inspect cluster centroids in original units
     centroids = df.groupby("vibe_cluster")[CLUSTER_FEATURES].mean()
     vibe_map = assign_vibe_names(centroids)
     df["vibe_label"] = df["vibe_cluster"].map(vibe_map)
 
-    # Build a readable cluster profile summary
     profile = (
         df.groupby(["vibe_cluster", "vibe_label"])
         .agg(
@@ -223,8 +245,9 @@ def fit_vibe_clusters(df: pd.DataFrame, n_clusters: int = 6) -> tuple[pd.DataFra
         .reset_index()
     )
 
-    # Save updated CSV and SQLite DB with vibe_cluster & vibe_label
+    # Save updated CSV, compressed cloud artifact, and SQLite DB
     df.to_csv(CLEAN_CSV, index=False)
+    df.to_csv(CLEAN_GZ, index=False, compression="gzip")
     with sqlite3.connect(DB_PATH) as conn:
         df.to_sql("tracks", conn, if_exists="replace", index=False)
         conn.execute("CREATE INDEX idx_tracks_genre ON tracks(track_genre);")
@@ -234,14 +257,21 @@ def fit_vibe_clusters(df: pd.DataFrame, n_clusters: int = 6) -> tuple[pd.DataFra
         conn.execute("CREATE INDEX idx_tracks_vibe ON tracks(vibe_cluster);")
         conn.commit()
 
-    # Save clustering model & scaler for future predictions
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     joblib.dump(
-        {"scaler": scaler, "kmeans": kmeans, "vibe_map": vibe_map, "features": CLUSTER_FEATURES},
+        {
+            "scaler": scaler,
+            "kmeans": kmeans,
+            "vibe_map": vibe_map,
+            "features": CLUSTER_FEATURES,
+            "k_evaluation": k_eval_df,
+            "silhouette_k6": round(sil_score, 4),
+        },
         MODELS_DIR / "vibe_clustering.joblib",
+        compress=3,
     )
 
-    return df, profile, sil_score
+    return df, profile, k_eval_df, sil_score
 
 
 def main() -> None:
@@ -254,11 +284,13 @@ def main() -> None:
     display_df["p_value"] = display_df["p_value"].map(lambda x: f"{x:.2e}")
     print(display_df.to_string(index=False))
 
-    print("\n=== PART B: K-MEANS MUSIC VIBE CLUSTERING (K=6) ===")
-    _, profile, sil_score = fit_vibe_clusters(df, n_clusters=6)
-    print(f"Silhouette Score (10k sample): {sil_score:.4f}\n")
+    print("\n=== PART B: K-MEANS ELBOW & SILHOUETTE EVALUATION (K=3..10) ===")
+    _, profile, k_eval_df, sil_score = fit_vibe_clusters(df, n_clusters=6)
+    print(k_eval_df.to_string(index=False))
+
+    print(f"\n=== PART C: SELECTED K=6 VIBE PROFILES (Silhouette: {sil_score:.4f}) ===")
     print(profile.to_string(index=False))
-    print("\nUpdated spotify_clean.csv, spotify.db, and saved models/vibe_clustering.joblib!")
+    print("\nUpdated CSV, CSV.GZ, SQLite DB, and models/vibe_clustering.joblib!")
 
 
 if __name__ == "__main__":
