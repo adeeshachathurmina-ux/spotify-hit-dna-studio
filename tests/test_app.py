@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from src.live_spotify import extract_spotify_track_id, fetch_live_track_dna, get_spotify_embed_url
 from src.recommender import PRESET_MOODS, SpotifyRecommender
 from src.sql_analysis import (
     get_explicit_vs_clean,
@@ -90,11 +91,27 @@ def test_hit_predictor_model():
     assert 0.0 <= prob <= 1.0
 
 
+def test_live_spotify_helpers(spotify_data):
+    df, _ = spotify_data
+    # Test URL, URI, and raw ID parsing
+    assert extract_spotify_track_id("https://open.spotify.com/track/2plbrEY59IikOBgBGLjaoe?si=abc") == "2plbrEY59IikOBgBGLjaoe"
+    assert extract_spotify_track_id("spotify:track:0VjIjW4GlUZAMYd2vXMi3b") == "0VjIjW4GlUZAMYd2vXMi3b"
+    assert extract_spotify_track_id("6dOtVTDdiauQNBQEDOtlAB") == "6dOtVTDdiauQNBQEDOtlAB"
+    assert extract_spotify_track_id("not-a-valid-link") is None
+    assert "embed/track/2plbrEY59IikOBgBGLjaoe" in get_spotify_embed_url("2plbrEY59IikOBgBGLjaoe")
+
+    # Test local instant lookup (offline-safe for CI)
+    sample_id = str(df.iloc[0]["track_id"])
+    res = fetch_live_track_dna(sample_id, local_df=df)
+    assert res is not None
+    assert res["source"] == "Local 81k Dataset"
+
+
 def test_streamlit_app_renders():
     at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=60)
     at.run()
     assert len(at.exception) == 0, f"App errors: {[str(e.value) for e in at.exception]}"
-    assert len(at.tabs) == 4
+    assert len(at.tabs) == 5
 
     # Verify special characters in Tab 2 search box don't crash the app
     at.text_input[0].input("(feat.").run()

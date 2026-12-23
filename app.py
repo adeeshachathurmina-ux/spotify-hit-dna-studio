@@ -15,6 +15,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import precision_score, recall_score, roc_auc_score
@@ -22,7 +23,14 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from src.recommender import PRESET_MOODS, RADAR_FEATURES, SpotifyRecommender
+from src.live_spotify import (
+    EXAMPLE_LIVE_TRACKS,
+    extract_spotify_track_id,
+    fetch_live_track_dna,
+    fetch_spotify_oembed_title,
+    get_spotify_embed_url,
+)
+from src.recommender import MOOD_FEATURES, PRESET_MOODS, RADAR_FEATURES, SpotifyRecommender
 from src.sql_analysis import (
     get_explicit_vs_clean,
     get_hit_vs_regular_dna,
@@ -137,6 +145,16 @@ def load_hit_model(_df: pd.DataFrame, model_m: float, version: str = CACHE_VERSI
     }
 
 
+@st.cache_data(ttl=3600, show_spinner="Fetching live Spotify Audio DNA...")
+def cached_live_lookup(track_id: str, _local_df: pd.DataFrame) -> dict | None:
+    return fetch_live_track_dna(track_id, local_df=_local_df)
+
+
+def render_spotify_player(track_id: str, height: int = 152) -> None:
+    """Embed Spotify's official dark-theme audio player directly inside the app."""
+    components.iframe(get_spotify_embed_url(track_id), height=height)
+
+
 def make_radar_chart(series_a: dict, name_a: str, series_b: dict, name_b: str, title: str, height: int = 370) -> go.Figure:
     """Plot a Spotify-themed Plotly Radar Chart comparing two Audio DNA profiles."""
     labels = [f.capitalize() for f in RADAR_FEATURES]
@@ -227,8 +245,14 @@ c3.metric("Hit Songs (Pop ≥ 70)", f"{int(kpis['total_hits']):,}", f"{kpis['hit
 c4.metric("ML Model ROC-AUC", f"{hit_model['metrics']['roc_auc']:.3f}", "Logistic Regression")
 st.write("")
 
-tab1, tab2, tab3, tab4 = st.tabs(
-    ["🎧 Mood Playlist Studio", "🔍 Similar Song Finder", "📊 Data Insights (SQL & Stats)", "🚀 Hit-Song Predictor (ML)"]
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    [
+        "🎧 Mood Playlist Studio",
+        "🔍 Similar Song Finder",
+        "📊 Data Insights (SQL & Stats)",
+        "🚀 Hit-Song Predictor (ML)",
+        "🔴 Live Spotify Analyzer",
+    ]
 )
 
 # ===========================================================================
@@ -334,7 +358,7 @@ with tab2:
             m2.metric("Genre", str(seed["track_genre"]))
             m3.metric("Tempo", f"{seed['tempo']:.1f} BPM")
             m4.metric("Duration", f"{seed['duration_min']:.2f} min")
-            st.markdown(f"[▶ Listen to **{seed['track_name']}** on Spotify]({seed['spotify_url']})")
+            render_spotify_player(str(seed["track_id"]), height=152)
 
             r_col, t_col = st.columns([1, 1.5], gap="large")
             with r_col:
@@ -527,3 +551,157 @@ with tab4:
             make_radar_chart(user_dna, "Your Designed Song", hit_dna, "Average Spotify Hit", "Your Song vs Average Spotify Hit DNA", height=340),
             width="stretch",
         )
+
+
+# ===========================================================================
+# TAB 5: LIVE SPOTIFY ANALYZER (ANY REAL-TIME SPOTIFY TRACK URL!)
+# ===========================================================================
+with tab5:
+    st.subheader("🔴 Live Spotify Track Analyzer (Any New or Future Song!)")
+    st.caption(
+        "Paste any Spotify Track link (even brand-new releases not in the 81k dataset) — powered by the free ReccoBeats REST API & Spotify Embed Player."
+    )
+
+    ex_col, url_col = st.columns([1.1, 1.9], gap="medium")
+    with ex_col:
+        example_pick = st.selectbox(
+            "Quick Live Example (New Releases)",
+            options=["Custom Spotify URL"] + list(EXAMPLE_LIVE_TRACKS.keys()),
+            index=1,
+        )
+    default_url = EXAMPLE_LIVE_TRACKS.get(example_pick, "")
+    with url_col:
+        raw_url = st.text_input(
+            "Paste Spotify Track Link or 22-char Track ID",
+            value=default_url,
+            placeholder="https://open.spotify.com/track/2plbrEY59IikOBgBGLjaoe",
+        )
+
+    g_col, e_col, btn_col = st.columns([1.2, 0.8, 1.0])
+    genres_list_live = hit_model["genres"]
+    with g_col:
+        live_genre_pick = st.selectbox(
+            "Genre (for ML Hit Prediction)",
+            options=genres_list_live,
+            index=genres_list_live.index("pop") if "pop" in genres_list_live else 0,
+            key="live_genre",
+        )
+    with e_col:
+        st.write("")
+        live_explicit = st.toggle("Explicit Lyrics", value=False, key="live_exp")
+    with btn_col:
+        st.write("")
+        analyze_clicked = st.button("🔍 Analyze Live Spotify Track", type="primary", width="stretch")
+
+    # Remember the last analyzed track so widgets stay responsive
+    if analyze_clicked:
+        st.session_state["live_track_input"] = raw_url
+    active_input = st.session_state.get("live_track_input", "")
+
+    if not active_input:
+        st.info("Select an example song above or paste any Spotify Track link and click **🔍 Analyze Live Spotify Track**!")
+    else:
+        tid = extract_spotify_track_id(active_input)
+        if not tid:
+            st.error("Invalid Spotify Track link or ID. Please paste a link like `https://open.spotify.com/track/2plbrEY59IikOBgBGLjaoe`.")
+        else:
+            live_track = cached_live_lookup(tid, df)
+
+            # Always render the official embedded Spotify Player right inside the app!
+            render_spotify_player(tid, height=152)
+
+            if live_track is None:
+                fallback_title = fetch_spotify_oembed_title(tid) or "This Spotify Track"
+                st.warning(
+                    f"**{fallback_title}** is playable above, but its live Audio DNA is not yet indexed in ReccoBeats API "
+                    "(this can happen for very recent releases). Try another popular Spotify link or test custom sliders in Tab 4!"
+                )
+            else:
+                # Header Metrics
+                lm1, lm2, lm3, lm4, lm5 = st.columns(5)
+                lm1.metric("Track", live_track["track_name"][:22])
+                lm2.metric("Artist(s)", live_track["artists"][:22])
+                lm3.metric(
+                    "Live Popularity",
+                    f"{live_track['popularity']} / 100" if live_track["popularity"] is not None else "N/A",
+                )
+                lm4.metric("Tempo", f"{live_track['tempo']:.1f} BPM")
+                lm5.metric("Data Source", live_track["source"])
+
+                # Predict Hit Potential with our Logistic Regression ML model
+                genre_for_ml = live_track["track_genre"] if live_track["track_genre"] in genres_list_live else live_genre_pick
+                live_row = pd.DataFrame(
+                    [{
+                        "danceability": live_track["danceability"],
+                        "energy": live_track["energy"],
+                        "valence": live_track["valence"],
+                        "acousticness": live_track["acousticness"],
+                        "instrumentalness": live_track["instrumentalness"],
+                        "speechiness": live_track["speechiness"],
+                        "liveness": live_track["liveness"],
+                        "loudness": live_track["loudness"],
+                        "tempo": live_track["tempo"],
+                        "duration_min": live_track["duration_min"],
+                        "explicit": int(live_track["explicit"] or live_explicit),
+                        "track_genre": genre_for_ml,
+                    }]
+                )
+                live_prob = float(hit_model["pipeline"].predict_proba(live_row)[0, 1]) * 100.0
+
+                lc1, lc2 = st.columns([1, 1.15], gap="large")
+                with lc1:
+                    l_color = "#1DB954" if live_prob >= 50 else "#EF4444"
+                    fig_lg = go.Figure(
+                        go.Indicator(
+                            mode="gauge+number",
+                            value=round(live_prob, 1),
+                            number={"suffix": "%", "font": {"size": 44, "color": "#FFFFFF"}},
+                            title={"text": f"Predicted Hit Potential (Genre: {genre_for_ml})", "font": {"size": 16, "color": "#F0F6FC"}},
+                            gauge={
+                                "axis": {"range": [0, 100]},
+                                "bar": {"color": l_color},
+                                "bgcolor": "#161B22",
+                                "steps": [
+                                    {"range": [0, 50], "color": "rgba(239,68,68,0.16)"},
+                                    {"range": [50, 100], "color": "rgba(29,185,84,0.22)"},
+                                ],
+                            },
+                        )
+                    )
+                    fig_lg.update_layout(paper_bgcolor="rgba(0,0,0,0)", height=290, margin=dict(l=20, r=20, t=45, b=10))
+                    st.plotly_chart(fig_lg, width="stretch")
+
+                with lc2:
+                    live_dna = {f: float(live_track[f]) for f in RADAR_FEATURES}
+                    hit_avg_live = {f: float(dna_summary.iloc[0][f]) for f in RADAR_FEATURES}
+                    st.plotly_chart(
+                        make_radar_chart(
+                            live_dna,
+                            live_track["track_name"][:24],
+                            hit_avg_live,
+                            "Average Spotify Hit",
+                            "Live Track DNA vs Average Spotify Hit",
+                            height=330,
+                        ),
+                        width="stretch",
+                    )
+
+                # Recommend Top 10 Similar Songs from our 81,198 catalog!
+                live_mood_vec = {f: float(live_track[f]) for f in MOOD_FEATURES}
+                live_similar = recommender.recommend_by_mood(live_mood_vec, top_n=11, min_popularity=35)
+                live_similar = live_similar[live_similar["track_id"] != tid].head(10)
+
+                st.markdown(f"**🎧 Top {len(live_similar)} Similar Songs to _{live_track['track_name']}_ (from 81,198 Catalog)**")
+                st.dataframe(
+                    live_similar[["track_name", "artists", "track_genre", "popularity", "match_pct", "spotify_url"]],
+                    width="stretch",
+                    hide_index=True,
+                    column_config={
+                        "track_name": st.column_config.TextColumn("Track", width="medium"),
+                        "artists": st.column_config.TextColumn("Artist(s)", width="medium"),
+                        "track_genre": "Genre",
+                        "popularity": st.column_config.ProgressColumn("Popularity", min_value=0, max_value=100, format="%d"),
+                        "match_pct": st.column_config.NumberColumn("Match %", format="%.1f%%"),
+                        "spotify_url": st.column_config.LinkColumn("Spotify", display_text="▶ Listen"),
+                    },
+                )
