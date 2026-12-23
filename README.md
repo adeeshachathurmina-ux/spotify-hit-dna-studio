@@ -8,6 +8,9 @@
   <a href="https://spotify-hit-dna-studio.streamlit.app/">
     <img src="https://img.shields.io/badge/🚀_LIVE_WEB_APP-Try_It_Now-1DB954?style=for-the-badge&logo=streamlit&logoColor=white" alt="Live App" />
   </a>
+  <a href="https://github.com/adeeshachathurmina-ux/spotify-hit-dna-studio/actions/workflows/ci.yml">
+    <img src="https://github.com/adeeshachathurmina-ux/spotify-hit-dna-studio/actions/workflows/ci.yml/badge.svg" alt="CI Pipeline" />
+  </a>
   <a href="https://github.com/adeeshachathurmina-ux/spotify-hit-dna-studio">
     <img src="https://img.shields.io/badge/GitHub-Source_Code-161B22?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" />
   </a>
@@ -56,6 +59,7 @@ This project analyzes **114,000 Spotify tracks** (cleaned down to **81,198 uniqu
 
 ```text
 spotify-hit-dna-studio/
+├── .github/workflows/ci.yml      # GitHub Actions CI (Syntax Check + Pytest)
 ├── .streamlit/config.toml        # Spotify Dark Theme
 ├── data/processed/
 │   └── spotify_clean.csv.gz      # Cleaned dataset (81,198 unique tracks)
@@ -66,10 +70,22 @@ spotify-hit-dna-studio/
 │   ├── sql_analysis.py           # Step 2: 5 SQLite SQL queries + 2 Chi-Square tests
 │   ├── recommender.py            # Step 3: Cosine Similarity mood & song recommender
 │   └── train_model.py            # Step 4: 80/20 Logistic Regression Hit Predictor
+├── tests/
+│   └── test_app.py               # Automated pytest & Streamlit AppTest suite
 ├── app.py                        # Step 5: 4-Tab Streamlit Web Application
+├── pytest.ini
 ├── requirements.txt
 └── README.md
 ```
+
+---
+
+## ⚙️ CI/CD Workflow
+
+* **CI (Continuous Integration — GitHub Actions):** Every push or pull request to `main` automatically runs a 2-stage workflow (`.github/workflows/ci.yml`):
+  1. **Syntax Check:** Compiles `app.py`, `src/*.py`, and `tests/*.py` to catch syntax errors immediately.
+  2. **Automated Tests (`pytest`):** Verifies SQLite SQL queries, Chi-Square tests, Cosine Similarity recommender, Logistic Regression ML model, and end-to-end Streamlit UI rendering (`AppTest`).
+* **CD (Continuous Deployment — Streamlit Community Cloud):** Connected directly to `main`, automatically redeploying [spotify-hit-dna-studio.streamlit.app](https://spotify-hit-dna-studio.streamlit.app/) whenever new commits are pushed.
 
 ---
 
