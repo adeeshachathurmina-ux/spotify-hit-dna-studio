@@ -23,6 +23,7 @@ from src.sql_analysis import (
     get_song_length_stats,
     get_summary_kpis,
     get_top_genres,
+    get_top_hit_artists,
     run_simple_stat_tests,
 )
 
@@ -52,6 +53,7 @@ def test_sql_queries_and_stats(spotify_data):
     assert len(get_explicit_vs_clean(db_path)) == 2
     assert len(get_song_length_stats(db_path)) == 5
     assert len(get_hit_vs_regular_dna(db_path)) == 2
+    assert len(get_top_hit_artists(limit=5, db_path=db_path)) == 5
     assert len(run_simple_stat_tests(df)) == 2
 
 

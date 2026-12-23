@@ -105,10 +105,30 @@ def get_hit_vs_regular_dna(db_path: Path = DB_PATH) -> pd.DataFrame:
             ROUND(AVG(valence), 3) AS valence,
             ROUND(AVG(acousticness), 3) AS acousticness,
             ROUND(AVG(instrumentalness), 3) AS instrumentalness,
+            ROUND(AVG(speechiness), 3) AS speechiness,
             ROUND(AVG(loudness), 2) AS loudness
         FROM tracks
         GROUP BY is_hit
         ORDER BY is_hit DESC;
+        """,
+        db_path,
+    )
+
+
+def get_top_hit_artists(limit: int = 10, db_path: Path = DB_PATH) -> pd.DataFrame:
+    """Query 6: Simple GROUP BY query to find artists with the most Hit songs."""
+    return run_sql(
+        f"""
+        SELECT
+            artists AS artist,
+            SUM(is_hit) AS hit_songs,
+            COUNT(*) AS total_tracks,
+            ROUND(AVG(popularity), 1) AS avg_popularity
+        FROM tracks
+        GROUP BY artists
+        HAVING SUM(is_hit) > 0
+        ORDER BY hit_songs DESC, avg_popularity DESC
+        LIMIT {int(limit)};
         """,
         db_path,
     )

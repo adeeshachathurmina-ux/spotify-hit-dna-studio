@@ -1,11 +1,11 @@
 """
 Step 5: Spotify "Hit-Song DNA" & Mood Playlist Studio (Streamlit Web App)
 -------------------------------------------------------------------------
-Clean, easy-to-read 4-Tab interactive web application:
+Clean, student-friendly 4-Tab interactive web application:
   - Tab 1: Mood Playlist Studio (Presets/Sliders + Cosine Similarity + Radar Chart)
   - Tab 2: Similar Song Finder (Search all 81,198 tracks + Radar Chart + Spotify Links)
-  - Tab 3: Data Insights (5 Simple SQLite Queries + 2 Chi-Square Statistical Tests)
-  - Tab 4: Hit-Song Predictor (Logistic Regression ML Model + Interactive Gauge)
+  - Tab 3: Data Insights (Simple SQLite SQL Queries + 2 Chi-Square Statistical Tests)
+  - Tab 4: Hit-Song Predictor (Logistic Regression ML + Gauge + Your Song vs Avg Hit Radar)
 """
 
 from pathlib import Path
@@ -17,6 +17,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import precision_score, recall_score, roc_auc_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -28,6 +29,7 @@ from src.sql_analysis import (
     get_song_length_stats,
     get_summary_kpis,
     get_top_genres,
+    get_top_hit_artists,
     run_simple_stat_tests,
 )
 from src.train_model import CATEGORICAL_FEATURES, NUMERIC_FEATURES
@@ -109,23 +111,29 @@ def load_hit_model(_df: pd.DataFrame, model_m: float) -> dict:
     except Exception:
         pass
 
-    # Safe fallback: train the simple Logistic Regression model in ~2 seconds if pickle differs
+    # Safe fallback: train the simple Logistic Regression model if pickle versions differ on Cloud
     X = _df[NUMERIC_FEATURES + CATEGORICAL_FEATURES]
     y = _df["is_hit"].astype(int)
-    X_train, _, y_train, _ = train_test_split(X, y, test_size=0.20, random_state=42, stratify=y)
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.20, random_state=42, stratify=y)
     pre = ColumnTransformer(
         [("num", StandardScaler(), NUMERIC_FEATURES), ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL_FEATURES)]
     )
-    pipe = Pipeline([("preprocessor", pre), ("classifier", LogisticRegression(class_weight="balanced", max_iter=1000))])
+    pipe = Pipeline([("preprocessor", pre), ("classifier", LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42))])
     pipe.fit(X_train, y_train)
+    probs = pipe.predict_proba(X_test)[:, 1]
+    preds = (probs >= 0.50).astype(int)
     return {
         "pipeline": pipe,
-        "metrics": {"roc_auc": 0.908, "recall": 0.859, "precision": 0.139},
+        "metrics": {
+            "roc_auc": round(float(roc_auc_score(y_test, probs)), 3),
+            "recall": round(float(recall_score(y_test, preds)), 3),
+            "precision": round(float(precision_score(y_test, preds)), 3),
+        },
         "genres": sorted(_df["track_genre"].unique().tolist()),
     }
 
 
-def make_radar_chart(series_a: dict, name_a: str, series_b: dict, name_b: str, title: str) -> go.Figure:
+def make_radar_chart(series_a: dict, name_a: str, series_b: dict, name_b: str, title: str, height: int = 370) -> go.Figure:
     """Plot a Spotify-themed Plotly Radar Chart comparing two Audio DNA profiles."""
     labels = [f.capitalize() for f in RADAR_FEATURES]
     vals_a = [float(series_a[f]) for f in RADAR_FEATURES]
@@ -152,9 +160,9 @@ def make_radar_chart(series_a: dict, name_a: str, series_b: dict, name_b: str, t
             angularaxis=dict(gridcolor="#2D333B", tickfont=dict(color="#F0F6FC", size=12)),
         ),
         paper_bgcolor="rgba(0,0,0,0)",
-        legend=dict(orientation="h", yanchor="bottom", y=-0.18, xanchor="center", x=0.5),
+        legend=dict(orientation="h", yanchor="bottom", y=-0.20, xanchor="center", x=0.5),
         margin=dict(l=45, r=45, t=55, b=55),
-        height=380,
+        height=height,
     )
     return fig
 
@@ -172,12 +180,29 @@ def style_chart(fig: go.Figure, right_margin: int = 50) -> go.Figure:
 
 
 # ---------------------------------------------------------------------------
-# 3. Load Data & Render Header
+# 3. Load Data, Sidebar & Header
 # ---------------------------------------------------------------------------
 df, db_path = load_data_and_db(_mtime(CLEAN_CSV), _mtime(CLEAN_GZ))
 recommender = load_recommender(df, len(df))
 hit_model = load_hit_model(df, _mtime(MODEL_PATH))
 kpis = get_summary_kpis(db_path).iloc[0]
+dna_summary = get_hit_vs_regular_dna(db_path)
+
+with st.sidebar:
+    st.markdown("### 🎧 About This App")
+    st.caption("Built by **Adeesha Chathurmina** · BSc (Hons) in Data Science, NSBM Green University")
+    st.markdown(
+        "**Core Stack:**\n"
+        "- Python (`pandas`, `numpy`, `scipy`)\n"
+        "- SQLite (`GROUP BY`, `HAVING`, `CASE WHEN`)\n"
+        "- Scikit-Learn (`Cosine Similarity`, `Logistic Regression`)\n"
+        "- Plotly & Streamlit + GitHub Actions CI/CD"
+    )
+    st.markdown("[View Source on GitHub](https://github.com/adeeshachathurmina-ux/spotify-hit-dna-studio)")
+    if st.button("🔄 Clear Cache & Reload"):
+        st.cache_data.clear()
+        st.cache_resource.clear()
+        st.rerun()
 
 st.markdown(
     """
@@ -207,7 +232,7 @@ tab1, tab2, tab3, tab4 = st.tabs(
 # ===========================================================================
 with tab1:
     st.subheader("Create a Custom Mood Playlist")
-    st.caption("Choose a mood preset or adjust the sliders — Cosine Similarity picks the closest songs from 81,198 tracks.")
+    st.caption("Pick a mood preset or adjust the Audio DNA sliders — Cosine Similarity finds the closest matching tracks from 81,198 songs.")
 
     col_left, col_right = st.columns([1, 1.7], gap="large")
     with col_left:
@@ -236,13 +261,14 @@ with tab1:
 
     with col_right:
         if playlist.empty:
-            st.warning("No songs matched those filters. Try lowering Minimum Popularity or clearing the Genre filter.")
+            st.warning("No songs matched those strict filters. Try lowering Minimum Popularity or clearing the Genre filter.")
         else:
             avg_dna = {f: float(playlist[f].mean()) for f in RADAR_FEATURES}
             st.plotly_chart(
-                make_radar_chart(mood_profile, "Your Mood", avg_dna, "Playlist Average", "Mood vs Generated Playlist DNA"),
+                make_radar_chart(mood_profile, "Your Target Mood", avg_dna, f"Top-{len(playlist)} Playlist Avg", "Mood vs Generated Playlist DNA"),
                 width="stretch",
             )
+            st.markdown(f"**Top {len(playlist)} Matching Tracks** *(click `▶ Listen` to play on Spotify)*")
             st.dataframe(
                 playlist[["track_name", "artists", "track_genre", "popularity", "match_pct", "spotify_url"]],
                 width="stretch",
@@ -265,7 +291,7 @@ with tab1:
 # ===========================================================================
 with tab2:
     st.subheader("Find Songs Similar to Your Favorite Track")
-    st.caption("Search any track or artist from all 81,198 Spotify songs.")
+    st.caption("Search any song title or artist across all 81,198 Spotify tracks.")
 
     q_col, n_col, g_col = st.columns([2.2, 0.9, 0.8])
     with q_col:
@@ -277,15 +303,19 @@ with tab2:
 
     if query:
         mask = df["track_name"].str.contains(query, case=False, na=False, regex=False) | df["artists"].str.contains(query, case=False, na=False, regex=False)
+        total_matches = int(mask.sum())
         found = df.loc[mask, ["track_id", "track_name", "artists", "popularity"]].sort_values("popularity", ascending=False).head(100)
+        st.caption(f"Found **{total_matches:,}** matching tracks (showing top {len(found)} by popularity).")
     else:
         found = df[["track_id", "track_name", "artists", "popularity"]].sort_values("popularity", ascending=False).head(200)
 
     if found.empty:
-        st.warning(f"No songs found matching '{query}'.")
+        st.warning(f"No songs found matching '{query}'. Try a shorter keyword or artist name.")
     else:
         found = found.reset_index(drop=True)
-        found["label"] = found["track_name"] + " — " + found["artists"] + " (Pop: " + found["popularity"].astype(str) + ")"
+        found["label"] = (
+            found["track_name"].astype(str) + " — " + found["artists"].astype(str) + " (Pop: " + found["popularity"].astype(str) + ")"
+        )
         chosen_label = st.selectbox("Select Song", found["label"].tolist())
         chosen_id = found.loc[found["label"] == chosen_label, "track_id"].iloc[0]
 
@@ -307,6 +337,7 @@ with tab2:
                     width="stretch",
                 )
             with t_col:
+                st.markdown(f"**Top {len(similar)} Musically Similar Tracks**")
                 st.dataframe(
                     similar[["track_name", "artists", "track_genre", "popularity", "match_pct", "spotify_url"]],
                     width="stretch",
@@ -327,16 +358,17 @@ with tab2:
 # ===========================================================================
 with tab3:
     st.subheader("What Makes a Spotify Hit? (SQLite Queries & Statistics)")
+    st.caption("All charts and tables below are powered directly by SQL queries on `spotify.db` and Chi-Square tests.")
 
     col_a, col_b = st.columns(2, gap="large")
     with col_a:
-        dna_df = get_hit_vs_regular_dna(db_path)
-        dna_long = dna_df.melt(
+        dna_long = dna_summary.melt(
             id_vars="group_name",
             value_vars=["danceability", "energy", "valence", "acousticness", "instrumentalness"],
             var_name="Feature",
             value_name="Average Score",
         )
+        dna_long["Feature"] = dna_long["Feature"].str.capitalize()
         fig_dna = px.bar(
             dna_long, x="Feature", y="Average Score", color="group_name", barmode="group",
             title="Hit Songs vs Regular Songs (Audio DNA)",
@@ -356,12 +388,14 @@ with tab3:
         fig_len.update_layout(coloraxis_showscale=False)
         st.plotly_chart(style_chart(fig_len, right_margin=25), width="stretch")
 
-    col_c, col_d = st.columns([1.4, 1], gap="large")
+    col_c, col_d = st.columns([1.3, 1], gap="large")
     with col_c:
-        top_g = get_top_genres(limit=12, db_path=db_path).sort_values("avg_popularity", ascending=True)
+        top_g_n = st.slider("Show Top N Genres (min 100 songs)", 6, 20, 12, 1)
+        top_g = get_top_genres(limit=top_g_n, db_path=db_path).sort_values("avg_popularity", ascending=True)
         fig_g = px.bar(
             top_g, x="avg_popularity", y="genre", orientation="h", text="avg_popularity",
-            title="Top 12 Genres by Average Popularity (SQL GROUP BY)",
+            hover_data=["track_count", "hit_rate_pct"],
+            title=f"Top {top_g_n} Genres by Average Popularity (SQL GROUP BY)",
             labels={"avg_popularity": "Avg Popularity", "genre": "Genre"},
             color="hit_rate_pct", color_continuous_scale="Emrld",
         )
@@ -369,10 +403,34 @@ with tab3:
         st.plotly_chart(style_chart(fig_g, right_margin=60), width="stretch")
 
     with col_d:
+        st.markdown("**Top 10 Artists by Hit Songs (SQL `GROUP BY`)**")
+        st.dataframe(get_top_hit_artists(limit=10, db_path=db_path), width="stretch", hide_index=True)
+
+    st.markdown("---")
+    s1, s2 = st.columns([1, 1.5], gap="large")
+    with s1:
         st.markdown("**Explicit vs Clean Tracks (SQL Query)**")
         st.dataframe(get_explicit_vs_clean(db_path), width="stretch", hide_index=True)
+        st.info("Explicit tracks achieve **more than 2× the Hit Rate** (7.70% vs 3.34%).")
+    with s2:
         st.markdown("**Statistical Significance Tests (Chi-Square, α = 0.05)**")
         st.dataframe(run_simple_stat_tests(df), width="stretch", hide_index=True)
+        st.caption("Since both p-values are far below 0.05, these patterns are statistically real and not due to random chance.")
+
+    with st.expander("View Sample SQL Query Used in This Tab"):
+        st.code(
+            """SELECT
+    track_genre AS genre,
+    COUNT(*) AS track_count,
+    ROUND(AVG(popularity), 1) AS avg_popularity,
+    ROUND(100.0 * SUM(is_hit) / COUNT(*), 2) AS hit_rate_pct
+FROM tracks
+GROUP BY track_genre
+HAVING COUNT(*) >= 100
+ORDER BY avg_popularity DESC
+LIMIT 12;""",
+            language="sql",
+        )
 
 
 # ===========================================================================
@@ -380,23 +438,38 @@ with tab3:
 # ===========================================================================
 with tab4:
     st.subheader("Predict Hit-Song Potential (Logistic Regression ML)")
-    st.caption("Design a track using the sliders to predict whether its audio profile matches Spotify Hit songs (popularity ≥ 70).")
+    st.caption("Design a song using the controls on the left to predict its Hit Potential and compare its Audio DNA against average Spotify Hits.")
 
-    in_col, out_col = st.columns([1, 1.4], gap="large")
+    in_col, out_col = st.columns([1.15, 1.35], gap="large")
     with in_col:
         genres_list = hit_model["genres"]
-        p_genre = st.selectbox("Genre", genres_list, index=genres_list.index("pop") if "pop" in genres_list else 0)
+        p_genre = st.selectbox("Track Genre", genres_list, index=genres_list.index("pop") if "pop" in genres_list else 0)
         p_exp = st.toggle("Explicit Lyrics", value=False)
-        p_dur = st.slider("Duration (minutes)", 1.0, 7.0, 3.35, 0.05)
-        p_loud = st.slider("Loudness (dB)", -30.0, 0.0, -5.5, 0.5)
-        p_tempo = st.slider("Tempo (BPM)", 60.0, 200.0, 122.0, 1.0)
-        p_dance = st.slider("Danceability", 0.0, 1.0, 0.72, 0.01, key="p_d")
-        p_energy = st.slider("Energy", 0.0, 1.0, 0.74, 0.01, key="p_e")
-        p_val = st.slider("Valence (Happiness)", 0.0, 1.0, 0.62, 0.01, key="p_v")
-        p_acoust = st.slider("Acousticness", 0.0, 1.0, 0.12, 0.01, key="p_a")
-        p_inst = st.slider("Instrumentalness", 0.0, 1.0, 0.01, 0.01, key="p_i")
-        p_speech = st.slider("Speechiness", 0.0, 1.0, 0.06, 0.01, key="p_s")
-        p_live = st.slider("Liveness", 0.0, 1.0, 0.14, 0.01, key="p_l")
+
+        # Compact 2-column slider grid so everything fits cleanly without long scrolling
+        sl1, sl2 = st.columns(2)
+        with sl1:
+            p_dur = st.slider("Duration (min)", 1.0, 7.0, 3.35, 0.05)
+            p_loud = st.slider("Loudness (dB)", -30.0, 0.0, -5.5, 0.5)
+            p_tempo = st.slider("Tempo (BPM)", 60.0, 200.0, 122.0, 1.0)
+            p_dance = st.slider("Danceability", 0.0, 1.0, 0.72, 0.01, key="p_d")
+            p_energy = st.slider("Energy", 0.0, 1.0, 0.74, 0.01, key="p_e")
+        with sl2:
+            p_val = st.slider("Happiness (Valence)", 0.0, 1.0, 0.62, 0.01, key="p_v")
+            p_acoust = st.slider("Acousticness", 0.0, 1.0, 0.12, 0.01, key="p_a")
+            p_inst = st.slider("Instrumentalness", 0.0, 1.0, 0.01, 0.01, key="p_i")
+            p_speech = st.slider("Speechiness", 0.0, 1.0, 0.06, 0.01, key="p_s")
+            p_live = st.slider("Liveness", 0.0, 1.0, 0.14, 0.01, key="p_l")
+
+        st.markdown("#### Model Test Metrics (20% Unseen Split)")
+        mc1, mc2, mc3 = st.columns(3)
+        mc1.metric("ROC-AUC", f"{hit_model['metrics']['roc_auc']:.3f}")
+        mc2.metric("Hit Recall", f"{hit_model['metrics']['recall']*100:.1f}%")
+        mc3.metric("Precision", f"{hit_model['metrics']['precision']*100:.1f}%")
+        st.caption(
+            "Balanced Logistic Regression (`class_weight='balanced'`) trained on an 80/20 stratified split. "
+            "Audio features alone cannot measure artist fame or social media trends."
+        )
 
     song_row = pd.DataFrame(
         [{
@@ -414,7 +487,7 @@ with tab4:
             go.Indicator(
                 mode="gauge+number",
                 value=round(prob, 1),
-                number={"suffix": "%", "font": {"size": 46, "color": "#FFFFFF"}},
+                number={"suffix": "%", "font": {"size": 44, "color": "#FFFFFF"}},
                 title={"text": "Predicted Hit-Song Potential", "font": {"size": 17, "color": "#F0F6FC"}},
                 gauge={
                     "axis": {"range": [0, 100]},
@@ -427,20 +500,22 @@ with tab4:
                 },
             )
         )
-        fig_gauge.update_layout(paper_bgcolor="rgba(0,0,0,0)", height=300, margin=dict(l=25, r=25, t=45, b=10))
+        fig_gauge.update_layout(paper_bgcolor="rgba(0,0,0,0)", height=265, margin=dict(l=25, r=25, t=45, b=5))
         st.plotly_chart(fig_gauge, width="stretch")
 
         if prob >= 50:
-            st.success(f"🔥 **High Hit Potential ({prob:.1f}%)!** This track matches popular Spotify audio & genre patterns.")
+            st.success(f"🔥 **High Hit Potential ({prob:.1f}%)!** Matches chart-topping Spotify audio & genre patterns.")
         else:
             st.info(f"🎵 **Low Mainstream Hit Potential ({prob:.1f}%)** — Try pop/edm genres, 3–4 min length, louder mix, or vocals (low instrumentalness).")
 
-        st.markdown("### Model Evaluation Summary (20% Unseen Test Set)")
-        mc1, mc2, mc3 = st.columns(3)
-        mc1.metric("ROC-AUC Score", f"{hit_model['metrics']['roc_auc']:.3f}")
-        mc2.metric("Hit Recall", f"{hit_model['metrics']['recall']*100:.1f}%")
-        mc3.metric("Precision", f"{hit_model['metrics']['precision']*100:.1f}%")
-        st.caption(
-            "Model: Balanced Logistic Regression (`class_weight='balanced'`) trained on an 80/20 stratified split. "
-            "Note: Audio features alone cannot measure artist fame or social media trends."
+        # Visual comparison: Your Custom Song vs Average Spotify Hit Song (simple & intuitive!)
+        hit_avg = dna_summary.iloc[0]
+        user_dna = {
+            "danceability": p_dance, "energy": p_energy, "valence": p_val,
+            "acousticness": p_acoust, "instrumentalness": p_inst, "speechiness": p_speech,
+        }
+        hit_dna = {f: float(hit_avg[f]) for f in RADAR_FEATURES}
+        st.plotly_chart(
+            make_radar_chart(user_dna, "Your Designed Song", hit_dna, "Average Spotify Hit", "Your Song vs Average Spotify Hit DNA", height=340),
+            width="stretch",
         )
