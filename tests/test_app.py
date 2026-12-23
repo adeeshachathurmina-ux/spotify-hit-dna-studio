@@ -107,6 +107,13 @@ def test_ai_mood_dj_nlp_and_refinement(spotify_data):
     assert p2["audio_dna"]["valence"] > p1["audio_dna"]["valence"]
     assert p2["audio_dna"]["instrumentalness"] < p1["audio_dna"]["instrumentalness"]
 
+    # Test Sinhala Baila global search detection (offline-safe check!)
+    p_baila = generate_ai_mood_plan("energetic hoda baila sinhala song ekak denna", genres)
+    assert p_baila["use_global_search"] is True
+    assert p_baila["fallback_baila"] is True
+    assert p_baila["audio_dna"]["energy"] >= 0.85
+    assert any("Gypsies" in q or "baila" in q.lower() for q in p_baila["search_queries"])
+
 
 def test_streamlit_app_renders():
     at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=60)
@@ -114,8 +121,8 @@ def test_streamlit_app_renders():
     assert len(at.exception) == 0, f"App errors: {[str(e.value) for e in at.exception]}"
     assert len(at.tabs) == 5
 
-    # Click the first AI Mood DJ quick button ("📚 Late-Night Study")
-    study_btn = [b for b in at.button if "Late-Night Study" in b.label][0]
+    # Click the Study Piano AI quick button (offline-safe local catalog test)
+    study_btn = [b for b in at.button if "Study Piano" in b.label][0]
     study_btn.click().run()
     assert len(at.exception) == 0, f"AI Mood DJ raised errors: {[str(e.value) for e in at.exception]}"
 

@@ -23,7 +23,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from src.ai_dj import generate_ai_mood_plan
+from src.ai_dj import generate_ai_mood_plan, search_global_songs
 from src.recommender import PRESET_MOODS, RADAR_FEATURES, SpotifyRecommender
 from src.sql_analysis import (
     get_explicit_vs_clean,
@@ -255,9 +255,9 @@ tab_ai, tab1, tab2, tab3, tab4 = st.tabs(
 # TAB 0: AI MOOD DJ MODE (NATURAL LANGUAGE -> AUDIO DNA -> PLAYLIST!)
 # ===========================================================================
 with tab_ai:
-    st.subheader("🤖 AI Mood DJ — Describe Your Vibe in Plain Words")
+    st.subheader("🤖 AI Mood DJ — Any Language, Any Vibe (English, Sinhala, Baila, Tamil, Hindi & More!)")
     st.caption(
-        "Type how you feel or what you're doing (English or Singlish!) — AI translates your prompt into Spotify Audio DNA and builds your playlist. Follow up with tweaks like 'make it faster' or 'more acoustic'!"
+        "Ask for ANY mood, language, or style — e.g., 'energetic hoda baila sinhala song ekak denna', 'Kasun Kalhara romantic', 'Tamil kuthu', or 'late night exam study piano'!"
     )
 
     if "ai_history" not in st.session_state:
@@ -265,17 +265,19 @@ with tab_ai:
     if "ai_last_plan" not in st.session_state:
         st.session_state["ai_last_plan"] = None
 
-    # One-click quick starter prompts
-    qp1, qp2, qp3, qp4, qp_reset = st.columns([1.2, 1.2, 1.2, 1.2, 0.7])
+    # One-click quick starter prompts (including Sri Lankan Sinhala Baila!)
+    qp1, qp2, qp3, qp4, qp5, qp_reset = st.columns([1.2, 1.1, 1.1, 1.1, 1.1, 0.7])
     quick_prompt = None
-    if qp1.button("📚 Late-Night Study", width="stretch"):
+    if qp1.button("🇱🇰 Sinhala Baila", width="stretch"):
+        quick_prompt = "Energetic hoda baila sinhala party songs denna"
+    if qp2.button("📚 Study Piano", width="stretch"):
         quick_prompt = "Late night exam study at 2 AM, calm lo-fi piano with no vocals"
-    if qp2.button("💪 Gym Workout", width="stretch"):
+    if qp3.button("💪 Gym Workout", width="stretch"):
         quick_prompt = "Heavy gym workout, fast energetic hype beats"
-    if qp3.button("🌧️ Rainy Chill", width="stretch"):
+    if qp4.button("🌧️ Rainy Chill", width="stretch"):
         quick_prompt = "Rainy evening coffee vibe, soft chill acoustic songs"
-    if qp4.button("🎉 Friday Party", width="stretch"):
-        quick_prompt = "Friday night upbeat dance party with friends"
+    if qp5.button("🎬 Hindi / Tamil", width="stretch"):
+        quick_prompt = "Energetic Tamil kuthu dance hits by Anirudh"
     if qp_reset.button("🔄 Reset", width="stretch"):
         st.session_state["ai_history"] = []
         st.session_state["ai_last_plan"] = None
@@ -286,7 +288,7 @@ with tab_ai:
         with f_in:
             typed_prompt = st.text_input(
                 "Ask AI Mood DJ",
-                placeholder="e.g., 'Exam padam karanna calm piano music' or 'Make it faster and happier!'",
+                placeholder="e.g., 'energetic hoda baila sinhala song ekak' or 'Kasun Kalhara romantic' or 'make it faster!'",
                 label_visibility="collapsed",
             )
         with f_btn:
@@ -306,32 +308,45 @@ with tab_ai:
             previous_plan=st.session_state["ai_last_plan"],
             gemini_api_key=user_gemini_key.strip() or secret_key,
         )
-        ai_pl = recommender.recommend_by_mood(
-            mood=plan["audio_dna"],
-            top_n=12,
-            genres=plan["genres"] if plan["genres"] else None,
-            min_popularity=40,
-            allow_explicit=plan["allow_explicit"],
-        )
-        # Fallback across all genres if strict genre filter returned too few tracks
-        if len(ai_pl) < 8:
+
+        if plan.get("use_global_search"):
+            with st.spinner(f"🌍 Searching global music catalogs for {plan['vibe_title']}..."):
+                ai_pl = search_global_songs(
+                    plan.get("search_queries") or [active_prompt],
+                    top_n=12,
+                    fallback_baila=plan.get("fallback_baila", False),
+                )
+            is_global_result = True
+        else:
             ai_pl = recommender.recommend_by_mood(
                 mood=plan["audio_dna"],
                 top_n=12,
-                genres=None,
-                min_popularity=35,
+                genres=plan["genres"] if plan["genres"] else None,
+                min_popularity=40,
                 allow_explicit=plan["allow_explicit"],
             )
-        if not ai_pl.empty and "match_pct" not in ai_pl.columns and "match_score_pct" in ai_pl.columns:
-            ai_pl = ai_pl.rename(columns={"match_score_pct": "match_pct"})
+            if len(ai_pl) < 8:
+                ai_pl = recommender.recommend_by_mood(
+                    mood=plan["audio_dna"],
+                    top_n=12,
+                    genres=None,
+                    min_popularity=35,
+                    allow_explicit=plan["allow_explicit"],
+                )
+            if not ai_pl.empty and "match_pct" not in ai_pl.columns and "match_score_pct" in ai_pl.columns:
+                ai_pl = ai_pl.rename(columns={"match_score_pct": "match_pct"})
+            is_global_result = False
 
         st.session_state["ai_last_plan"] = plan
-        st.session_state["ai_history"].append({"prompt": active_prompt, "plan": plan, "playlist": ai_pl})
+        st.session_state["ai_history"].append(
+            {"prompt": active_prompt, "plan": plan, "playlist": ai_pl, "is_global": is_global_result}
+        )
 
     if not st.session_state["ai_history"]:
-        st.info("👆 Click any quick mood above or type your own vibe (English or Singlish) to launch **AI Mood DJ**!")
+        st.info(
+            "👆 Click **🇱🇰 Sinhala Baila** or any mood above — or type **any language/style** (Sinhala, Baila, Tamil, Hindi, K-Pop, English) to launch **AI Mood DJ**!"
+        )
     else:
-        # Show conversation history cleanly
         for idx, turn in enumerate(st.session_state["ai_history"]):
             with st.chat_message("user"):
                 st.write(turn["prompt"])
@@ -348,10 +363,56 @@ with tab_ai:
                 am4.metric("Acoustic", f"{dna['acousticness']:.2f}")
                 am5.metric("Tempo", f"{dna['tempo']:.0f} BPM")
 
-                # Show full visual playlist + Radar + Spotify Player for the latest AI turn
                 if idx == len(st.session_state["ai_history"]) - 1:
                     pl_now = turn["playlist"]
-                    if not pl_now.empty:
+                    if pl_now.empty:
+                        st.warning("Couldn't find live songs for that query right now. Try typing an artist name or another mood!")
+                    elif turn.get("is_global"):
+                        # Global Multilingual Result View (Sinhala Baila, Tamil, Hindi, Custom Artists!)
+                        playable = pl_now[pl_now["preview_url"].astype(str).str.startswith("http")].head(3)
+                        if not playable.empty:
+                            st.markdown("**🎵 Play 30-Second Previews Right Here:**")
+                            pcols = st.columns(len(playable))
+                            for col_p, (_, prow) in zip(pcols, playable.iterrows()):
+                                with col_p:
+                                    if prow.get("artwork"):
+                                        st.image(prow["artwork"], width=90)
+                                    st.markdown(f"**{prow['track_name'][:28]}**\n\n*{prow['artists'][:28]}*")
+                                    st.audio(prow["preview_url"])
+
+                        g_c1, g_c2 = st.columns([1, 1.65], gap="large")
+                        with g_c1:
+                            hit_avg_ai = {f: float(dna_summary.iloc[0][f]) for f in RADAR_FEATURES}
+                            st.plotly_chart(
+                                make_radar_chart(dna, "Requested Vibe DNA", hit_avg_ai, "Avg Spotify Hit", "Target Vibe Audio DNA", height=340),
+                                width="stretch",
+                                key=f"ai_radar_g_{idx}",
+                            )
+                        with g_c2:
+                            st.markdown(f"**🌍 Top {len(pl_now)} Live Global Tracks Found** *(click `▶ Spotify` to play full song)*")
+                            st.dataframe(
+                                pl_now[["artwork", "track_name", "artists", "album", "track_genre", "spotify_url"]],
+                                width="stretch",
+                                hide_index=True,
+                                column_config={
+                                    "artwork": st.column_config.ImageColumn("Cover", width="small"),
+                                    "track_name": st.column_config.TextColumn("Track", width="medium"),
+                                    "artists": st.column_config.TextColumn("Artist(s)", width="medium"),
+                                    "album": st.column_config.TextColumn("Album"),
+                                    "track_genre": "Genre",
+                                    "spotify_url": st.column_config.LinkColumn("Spotify", display_text="▶ Spotify"),
+                                },
+                            )
+                            g_csv = pl_now[["track_name", "artists", "album", "track_genre", "spotify_url"]].to_csv(index=False).encode("utf-8")
+                            st.download_button(
+                                "⬇️ Download Playlist (CSV)",
+                                g_csv,
+                                "ai_global_playlist.csv",
+                                "text/csv",
+                                key=f"ai_gdl_{idx}",
+                            )
+                    else:
+                        # Local 81,198 Spotify Catalog Result View
                         top_tid = str(pl_now.iloc[0]["track_id"])
                         st.markdown(f"**🎵 Top AI Pick: _{pl_now.iloc[0]['track_name']}_ — {pl_now.iloc[0]['artists']}**")
                         components.iframe(
@@ -390,7 +451,7 @@ with tab_ai:
                                 "text/csv",
                                 key=f"ai_dl_{idx}",
                             )
-                        st.caption("💡 Tip: Try typing a follow-up above like **'make it faster and happier'** or **'more acoustic with no vocals'**!")
+                        st.caption("💡 Tip: Try typing a follow-up like **'make it faster and happier'** or ask for **'Sinhala baila party songs'**!")
 
 # ===========================================================================
 # TAB 1: MOOD PLAYLIST STUDIO
