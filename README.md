@@ -84,8 +84,16 @@ spotify-hit-dna-studio/
 
 * **CI (Continuous Integration — GitHub Actions):** Every push or pull request to `main` automatically runs a 2-stage workflow (`.github/workflows/ci.yml`):
   1. **Syntax Check:** Compiles `app.py`, `src/*.py`, and `tests/*.py` to catch syntax errors immediately.
-  2. **Automated Tests (`pytest`):** Verifies SQLite SQL queries, Chi-Square tests, Cosine Similarity recommender, Logistic Regression ML model, and end-to-end Streamlit UI rendering (`AppTest`).
+  2. **Automated Tests (`pytest`):** Verifies parameterized SQLite SQL queries, dynamic Chi-Square tests, Cosine Similarity recommender, Logistic Regression ML model, and end-to-end Streamlit UI rendering (`AppTest`).
 * **CD (Continuous Deployment — Streamlit Community Cloud):** Connected directly to `main`, automatically redeploying [spotify-hit-dna-studio.streamlit.app](https://spotify-hit-dna-studio.streamlit.app/) whenever new commits are pushed.
+
+---
+
+## ⚠️ Known Limitations
+
+* **Class Imbalance Trade-Off:** Because only `3.71%` of tracks qualify as Hits, `class_weight='balanced'` prioritizes catching real Hits (**85.9% Recall**), which naturally results in lower Precision (**13.9%**) at the default `50%` cutoff.
+* **Audio Features Only:** Real-world chart hits also depend heavily on artist fame, marketing budgets, and social media virality, which are not captured in audio DNA alone.
+* **Static Snapshot:** Uses a historical public Spotify dataset rather than live streaming counts from the Spotify Web API.
 
 ---
 

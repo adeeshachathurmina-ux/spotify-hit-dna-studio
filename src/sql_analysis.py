@@ -1,8 +1,8 @@
 """
-Step 2: Simple SQL Queries (SQLite) & Basic Statistical Tests (SciPy)
----------------------------------------------------------------------
-Contains 5 clear SQL queries (SELECT, GROUP BY, AVG, COUNT, ORDER BY)
-and 2 simple Chi-Square statistical tests to check if patterns are real.
+Step 2: Simple Parameterized SQL Queries (SQLite) & Chi-Square Statistical Tests
+--------------------------------------------------------------------------------
+Contains 6 clear SQL queries (using `?` parameters for DBMS best practices)
+and 2 dynamically computed Chi-Square statistical tests (alpha = 0.05).
 """
 
 from pathlib import Path
@@ -14,10 +14,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = PROJECT_ROOT / "data" / "processed" / "spotify.db"
 
 
-def run_sql(query: str, db_path: Path = DB_PATH) -> pd.DataFrame:
-    """Helper function to run a SQL query and return a pandas DataFrame."""
+def run_sql(query: str, params: tuple = (), db_path: Path = DB_PATH) -> pd.DataFrame:
+    """Helper function to run a parameterized SQL query and return a DataFrame."""
     with sqlite3.connect(db_path) as conn:
-        return pd.read_sql_query(query, conn)
+        return pd.read_sql_query(query, conn, params=params)
 
 
 def get_summary_kpis(db_path: Path = DB_PATH) -> pd.DataFrame:
@@ -32,14 +32,14 @@ def get_summary_kpis(db_path: Path = DB_PATH) -> pd.DataFrame:
             ROUND(AVG(popularity), 1) AS avg_popularity
         FROM tracks;
         """,
-        db_path,
+        db_path=db_path,
     )
 
 
 def get_top_genres(limit: int = 12, db_path: Path = DB_PATH) -> pd.DataFrame:
-    """Query 2: Top genres by average popularity (genres with at least 100 songs)."""
+    """Query 2: Top genres by average popularity (parameterized LIMIT)."""
     return run_sql(
-        f"""
+        """
         SELECT
             track_genre AS genre,
             COUNT(*) AS track_count,
@@ -49,9 +49,10 @@ def get_top_genres(limit: int = 12, db_path: Path = DB_PATH) -> pd.DataFrame:
         GROUP BY track_genre
         HAVING COUNT(*) >= 100
         ORDER BY avg_popularity DESC
-        LIMIT {int(limit)};
+        LIMIT ?;
         """,
-        db_path,
+        params=(int(limit),),
+        db_path=db_path,
     )
 
 
@@ -68,7 +69,7 @@ def get_explicit_vs_clean(db_path: Path = DB_PATH) -> pd.DataFrame:
         GROUP BY explicit
         ORDER BY avg_popularity DESC;
         """,
-        db_path,
+        db_path=db_path,
     )
 
 
@@ -90,7 +91,7 @@ def get_song_length_stats(db_path: Path = DB_PATH) -> pd.DataFrame:
         GROUP BY length_group
         ORDER BY length_group;
         """,
-        db_path,
+        db_path=db_path,
     )
 
 
@@ -111,14 +112,14 @@ def get_hit_vs_regular_dna(db_path: Path = DB_PATH) -> pd.DataFrame:
         GROUP BY is_hit
         ORDER BY is_hit DESC;
         """,
-        db_path,
+        db_path=db_path,
     )
 
 
 def get_top_hit_artists(limit: int = 10, db_path: Path = DB_PATH) -> pd.DataFrame:
-    """Query 6: Simple GROUP BY query to find artists with the most Hit songs."""
+    """Query 6: Parameterized GROUP BY query to find artists with the most Hit songs."""
     return run_sql(
-        f"""
+        """
         SELECT
             artists AS artist,
             SUM(is_hit) AS hit_songs,
@@ -128,36 +129,41 @@ def get_top_hit_artists(limit: int = 10, db_path: Path = DB_PATH) -> pd.DataFram
         GROUP BY artists
         HAVING SUM(is_hit) > 0
         ORDER BY hit_songs DESC, avg_popularity DESC
-        LIMIT {int(limit)};
+        LIMIT ?;
         """,
-        db_path,
+        params=(int(limit),),
+        db_path=db_path,
     )
 
 
 def run_simple_stat_tests(df: pd.DataFrame) -> pd.DataFrame:
-    """Run 2 clear Chi-Square tests (alpha = 0.05) to confirm our main findings."""
+    """Run 2 Chi-Square tests (alpha = 0.05) with dynamically calculated percentages."""
     # Test 1: Does Explicit status affect Hit Rate?
     table_exp = pd.crosstab(df["explicit"], df["is_hit"])
     _, p_exp, _, _ = chi2_contingency(table_exp)
+    exp_rate = df.loc[df["explicit"] == 1, "is_hit"].mean() * 100
+    clean_rate = df.loc[df["explicit"] == 0, "is_hit"].mean() * 100
 
     # Test 2: Do 3-4 minute songs really have a higher Hit Rate?
     is_3_to_4 = ((df["duration_min"] >= 3.0) & (df["duration_min"] < 4.0)).astype(int)
     table_len = pd.crosstab(is_3_to_4, df["is_hit"])
     _, p_len, _, _ = chi2_contingency(table_len)
+    sweet_rate = df.loc[is_3_to_4 == 1, "is_hit"].mean() * 100
+    other_rate = df.loc[is_3_to_4 == 0, "is_hit"].mean() * 100
 
     return pd.DataFrame(
         [
             {
                 "Question": "Do Explicit songs have a higher Hit Rate than Clean songs?",
                 "Test Used": "Chi-Square Test",
-                "Observed Result": "7.70% vs 3.34%",
+                "Observed Result": f"{exp_rate:.2f}% vs {clean_rate:.2f}%",
                 "p-value": f"{p_exp:.2e}",
                 "Significant (p < 0.05)?": "Yes ✅" if p_exp < 0.05 else "No",
             },
             {
                 "Question": "Do 3–4 minute songs have a higher Hit Rate than other lengths?",
                 "Test Used": "Chi-Square Test",
-                "Observed Result": "5.21% vs 2.89%",
+                "Observed Result": f"{sweet_rate:.2f}% vs {other_rate:.2f}%",
                 "p-value": f"{p_len:.2e}",
                 "Significant (p < 0.05)?": "Yes ✅" if p_len < 0.05 else "No",
             },
